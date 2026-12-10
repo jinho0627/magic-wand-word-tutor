@@ -51,10 +51,15 @@ class Lesson:
             self.streak_correct = 0
 
     def lcd_line0(self):
+        """LCD 첫 줄: 문제 (단어의 영어 뜻). 정답 단어는 보여 주지 않는다."""
+        return words.clue(self.word)
+
+    def lcd_line1(self):
+        """LCD 둘째 줄 기본 표시: 레벨 + 입력 칸. 예) L2 ST?P (? = 다시 그릴 자리)"""
         shown = list(self.letters) + ["_"] * (len(self.word) - len(self.letters))
         if self.redraw_index is not None and self.redraw_index < len(shown):
             shown[self.redraw_index] = "?"
-        return f"L{self.level} {self.word} {''.join(shown)}"[:16]
+        return f"L{self.level} {''.join(shown)}"[:16]
 
     def context(self, event, light):
         return {

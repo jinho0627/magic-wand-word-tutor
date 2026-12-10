@@ -43,7 +43,7 @@ class Agent:
         self.uno.send(f"WAND IDLE {self.s.led_brightness}")   # 켜짐·대기 색
         self.s.new_word()
         self.ex.refresh_lcd("Hold B1 & draw")
-        print(f"\n[문제] {self.s.word} (level {self.s.level})")
+        print(f"\n[문제] {self.s.lcd_line0()}  (정답 {self.s.word}, level {self.s.level})")
 
     # ---------- ① 인식 ----------
     def on_letter(self, seg=None, sim=None):
@@ -59,7 +59,7 @@ class Agent:
             self.on_erase()
             return
         self.s.add_letter(L, conf)
-        self.ex.refresh_lcd(f"{L} {int(conf * 100)}%")
+        self.ex.refresh_lcd(f"{self.s.lcd_line1()} {L}{int(conf * 100)}%")   # 예) L2 STO_ O95%
         self.uno.send("VIB 1 60")
         print(f"[인식] {L}  확신도 {conf:.2f}  ({ms:.1f} ms)  입력={''.join(self.s.letters)}")
         ctx = self.s.context("letter", self.light())
@@ -105,7 +105,7 @@ class Agent:
         # 컨텍스트는 이번 답 이전의 연속 기록으로 만들고, 함수 실행 전에 이번 결과를 집계
         self.ask_teacher("submit", t_press, before_act=lambda: self.s.record_result(correct))
         if self.s.word and not self.s.letters:
-            print(f"\n[문제] {self.s.word} (level {self.s.level})")
+            print(f"\n[문제] {self.s.lcd_line0()}  (정답 {self.s.word}, level {self.s.level})")
 
     def on_erase(self):
         self.s.erase_last()
@@ -152,7 +152,7 @@ class Agent:
 
     def ask_letter(self):
         """키보드 모드: 버튼1 을 떼면 그린 글자를 직접 입력 (예: 'T' 또는 'T 0.45')."""
-        txt = input(f"  그린 글자 입력 (목표 {self.s.word}, 예: T / T 0.45 / - 는 흔들기=지우기): ").strip().split()
+        txt = input(f"  그린 글자 입력 (문제: {self.s.lcd_line0()}, 예: T / T 0.45 / - 는 흔들기=지우기): ").strip().split()
         if not txt:
             return None
         conf = float(txt[1]) if len(txt) > 1 else 0.95

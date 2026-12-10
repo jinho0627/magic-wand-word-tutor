@@ -56,11 +56,18 @@
 | LCD1602 I2C | 액추에이터 | SDA A4 · SCL A5 | 주소 0x27 (안 되면 0x3F) |
 
 ### 1.5 사용 흐름
-1. LCD 첫 줄에 문제 단어와 빈칸이 나온다 (예: `L1 TOP ___`)
+1. LCD 첫 줄에 **단어의 영어 뜻**이 문제로 나오고, 둘째 줄에 레벨과 빈칸이 나온다. 정답 단어는 보여 주지 않는다
+   ```
+   Opposite of down
+   L1 ___
+   ```
+   문제 목록(단어 + 16자 이내 뜻)은 `jetson/game/words.py`, 점검은 `python -m game.words`
 2. 버튼1 을 누른 채 글자 하나를 공중에 그리고 떼면 제스처 모델이 인식해 빈칸을 채운다. 다음 글자도 같은 방법
 3. 잘못 그렸으면 버튼1 을 누른 채 좌우로 흔들면 직전 글자가 지워진다
 4. 다 채우면 버튼2 를 짧게 눌러 제출 → LLM 이 칭찬·다시 그리기·힌트·난이도 변경을 결정
 5. 틀리면 커서(`?`)가 틀린 글자 중 맨 앞 글자로 이동하고, 다음에 그린 글자가 그 자리를 바꾼다
+6. 4번 틀려 넘어가면 LCD 에 정답(`Answer: TOP`)을 보여 주고 다음 문제로 간다
+7. 둘째 줄 안내 문구(`T95%`, `Great job!`, 힌트 등)는 2.5초 뒤 입력 칸 표시로 돌아간다
 
 봉 끝 RGB 상태색
 
@@ -87,8 +94,8 @@
 | `jetson/teacher/rules.py` | 기획안 3.3 판단 규칙 → 데이터셋 라벨 / LLM 실패 시 대체 / 기준선 |
 | `jetson/teacher/llm_client.py` | llama-server 호출, tool_calls 파싱, 보고 라운드 |
 | `jetson/teacher/executor.py` | 함수 → Uno 명령. 밝음/어두움 피드백 조합 |
-| `finetune/make_dataset.py` | 상황→함수 호출 데이터 700건 생성(8:2), 팀 검토용 `review.csv` |
-| `finetune/data/` | 데이터셋 `train.jsonl`(560건), `test.jsonl`(140건), 검토표 `review.csv` |
+| `finetune/make_dataset.py` | 상황→함수 호출 데이터 1500건 생성(8:2), 팀 검토용 `review.csv` |
+| `finetune/data/` | 데이터셋 `train.jsonl`(1200건), `test.jsonl`(300건), 검토표 `review.csv` |
 | `finetune/finetune_colab.ipynb` | Colab LoRA 파인튜닝, 튜닝 전/후 평가, GGUF(q8_0) 변환 |
 | `finetune/eval_fc.py`, `fc_metrics.py` | Jetson 에서 기본/튜닝 모델 함수 호출 정확도·지연·tok/s 비교 |
 | `scripts/start_llama_server.sh` | llama-server 실행 (`--jinja` 필수) |
@@ -112,9 +119,11 @@ bash gesture/build_trt.sh                            # trtexec 로 FP32/FP16/INT
 ## 4. LLM Fine-tuning (Colab)
 - 노트북: [`finetune/finetune_colab.ipynb`](finetune/finetune_colab.ipynb)
   [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/jinho0627/magic-wand-word-tutor/blob/main/finetune/finetune_colab.ipynb)
-- 데이터셋: `finetune/data/train.jsonl`(560건), `test.jsonl`(140건). 한 줄 = 한 사례
+- 데이터셋: `finetune/data/train.jsonl`(1200건), `test.jsonl`(300건). 한 줄 = 한 사례
+- LLM 입력에는 원래 값과 함께 Python 이 미리 계산한 `analysis`(낮은 확신도 글자 위치, 첫 오답 위치, 밝음/어두움/센서 없음, 피드백 설정 일치 여부, 레벨업·레벨다운 가능 여부)가 들어간다.
+  1차 튜닝(700건)에서 숫자 비교가 필요한 판단(확신도 < 0.6, 조도 < 300, 연속 정답 + 1 ≥ 3)만 틀려 함수 이름 정확도가 63.6% 였기 때문 (`teacher/prompt.py`)
   `{"id", "ctx": 판정 상황 JSON, "expected": 정답 함수 호출 목록, "messages": system/user/assistant(tool_calls)/tool/assistant(보고) 대화}`
-- 데이터셋 다시 만들기: `python finetune/make_dataset.py --n 700` → `review.csv` 를 팀원이 전수 검토(`ok(O/X)`, `memo` 열).
+- 데이터셋 다시 만들기: `python finetune/make_dataset.py --n 1500` → `review.csv` 를 팀원이 전수 검토(`ok(O/X)`, `memo` 열).
   규칙이 바뀌면 `jetson/teacher/rules.py` 수정 후 재생성
 
 실행 순서
@@ -191,7 +200,7 @@ cd jetson
 python main.py --sim --rules         # 규칙 선생님
 python main.py --sim                 # llama-server 가 떠 있으면 LLM 선생님
 ```
-LCD 첫 줄에 나온 목표 단어(아래 예: `TOP`)를 기준으로 입력한다. `d 글자 확신도` = 버튼1 로 글자 하나, `s` = 버튼2 판정, `l 값` = 조도 (`l -1` = 센서 없음).
+터미널의 `[문제] Opposite of down  (정답 TOP, level 1)` 줄에 정답이 함께 찍히니 그 단어를 기준으로 입력한다 (아래 예: `TOP`). `d 글자 확신도` = 버튼1 로 글자 하나, `s` = 버튼2 판정, `l 값` = 조도 (`l -1` = 센서 없음).
 
 | 입력 (센서 조건 / 명령) | 전문가 모델 결과 | 기대 함수 호출 | 기대 동작 |
 |---|---|---|---|
@@ -204,7 +213,7 @@ LCD 첫 줄에 나온 목표 단어(아래 예: `TOP`)를 기준으로 입력한
 | 연속 3번째 정답 | 정답 | `praise`, `set_difficulty(level+1)` | LCD 에 새 레벨·단어 |
 | 글자 하나 입력 (`d X`) | 글자 1개 | 호출 없음 | 봉 끝 노랑 → 파랑 |
 
-### 7.2 LLM 튜닝 전후 비교 (Jetson, 같은 test 셋 140건)
+### 7.2 LLM 튜닝 전후 비교 (Jetson, 같은 test 셋 300건)
 ```bash
 bash scripts/start_llama_server.sh base &
 python finetune/eval_fc.py --tag base

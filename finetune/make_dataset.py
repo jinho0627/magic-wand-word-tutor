@@ -1,6 +1,6 @@
 """LLM 파인튜닝 데이터셋 생성: 상황 JSON → 정답 함수 호출(+보고 문장).
 
-  python finetune/make_dataset.py --n 700 --seed 0
+  python finetune/make_dataset.py --n 1500 --seed 0
 출력: finetune/data/train.jsonl, test.jsonl (8:2)
 각 줄: {"id", "ctx", "expected": [calls], "messages": [...], "tools": [...]}
  - 정답 라벨은 jetson/teacher/rules.py (보완 기획안 3.3 규칙)로 만들고, 팀원이 전수 검토해 수정한다.
@@ -119,7 +119,7 @@ def build(ctx, rng, idx):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--n", type=int, default=700)
+    ap.add_argument("--n", type=int, default=1500)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default=str(ROOT / "finetune" / "data"))
     a = ap.parse_args()
