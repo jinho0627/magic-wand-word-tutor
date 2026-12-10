@@ -1,0 +1,229 @@
+# 제스처 마법봉 영어 단어 학습 에이전트
+
+마법봉으로 허공에 영어 글자를 그리면, Jetson 위의 **제스처 인식 1D-CNN(전문가 모델)** 이 글자를 알아보고
+**파인튜닝한 LLM 선생님(llama.cpp)** 이 함수 호출로 칭찬·힌트·다시 그리기·난이도·피드백 방식을 정하는 온디바이스 학습 도구.
+
+- 시연 영상: (촬영 후 링크 추가)
+
+```
+마법봉 Nano 33 BLE Rev2 ──USB②── IMU 100Hz ─┐
+                                              ├─ Jetson: 버튼1 구간 IMU 자르기 → 1D-CNN(ONNX/TensorRT) → 글자+확신도
+책상 Uno ──USB①── 버튼·조도 이벤트 ───────────┘          ↓
+        ◀── LCD / RGB / 책상 LED / 부저 / 진동 명령 ◀── LLM(llama-server) 함수 호출 → 검증 → 실행 → 보고
+```
+
+## 1. 시스템 구성
+
+### 1.1 Jetson
+- Jetson Orin Nano / JetPack 6.x, Python 3.10 (시연 장비 버전 확인 후 정확히 기입)
+- 네트워크 없이 동작: LLM(llama-server)과 제스처 모델 모두 Jetson 안에서 추론
+
+### 1.2 LLM 오케스트레이터와 전문가 모델
+| 구성 | 역할 |
+|---|---|
+| 전문가 모델: 제스처 1D-CNN | 버튼1 을 누른 동안의 IMU 6축 데이터 → 글자 + 확신도. ONNX → TensorRT(FP32/FP16/INT8) |
+| LLM 선생님: Qwen3-1.7B + LoRA (GGUF q8_0) | 판정 상황(입력 글자, 확신도, 정답 여부, 시도 횟수, 연속 정답/오답, 레벨, 조도)을 받아 아래 함수 중 무엇을 부를지 결정 |
+| 검증기 `teacher/tools.py` | LLM 이 낸 함수 이름·인자 타입·범위·상황을 실행 전에 검사, 틀리면 실행하지 않고 `[거부]` 로 기록 |
+| 규칙 `teacher/rules.py` | 데이터셋 정답 라벨, LLM 실패 시 대체, 성능 비교 기준선 |
+
+### 1.3 LLM 에 제공하는 함수 (6개)
+| 함수 | 동작 | 기준 규칙 |
+|---|---|---|
+| `praise(message)` | LCD 칭찬 + 봉 끝 초록 + 책상 초록 LED 최대 밝기 | 정답 |
+| `next_word()` | 다음 단어 | 정답, 확신도 모두 0.6 이상 |
+| `set_difficulty(level)` | 레벨 변경 + 새 단어 (LCD 표시) | 연속 3번 정답 ↑ / 4번째 오답 ↓ |
+| `request_redraw(letter_index, reason)` | 해당 글자만 다시 입력 | 첫 오답 / 정답이지만 확신도 낮은 글자 |
+| `give_hint(letter_index, style)` | LCD 힌트 (shape: 모양, reveal: 정답) | 같은 단어 2·3번째 오답 |
+| `set_feedback(led_brightness, sound)` | 봉 끝 RGB 밝기·오답 부저/진동 선택 | 조도 300 미만 = 60 + 진동, 이상 또는 센서 없음 = 255 + 부저 (바뀔 때만) |
+
+글자 입력 중(`letter` 이벤트)에는 LLM 을 부르지 않으며, 이 "호출 불필요" 사례도 데이터셋에 포함된다.
+판정에 유효한 호출이 하나도 없으면 규칙으로 대체(`source=rules-fallback`)한다.
+
+### 1.4 센서·액추에이터와 핀 연결 (완성 브레드보드 배선도)
+![완성 배선도](docs/wiring_final.png)
+
+| 부품 | 종류 | Uno 핀 | 비고 |
+|---|---|---|---|
+| Nano 33 BLE Rev2 IMU(BMI270) | 센서 | 핀 연결 없음 | 봉 끝에 부착, USB 로 Jetson 연결 (IMU 전용) |
+| 버튼1 ONE002 OUT | 센서 | D2 | 누르는 동안 글자 그리기 |
+| 버튼2 ELB060671 OUT | 센서 | D4 | 짧게 = 정답 판정, 0.8초 이상 = 마지막 글자 지우기 |
+| TEMT6000 조도 | 센서 | A0 | 어두움 기준 300. 없으면 `uno_desk.ino` 의 `USE_LIGHT 0` |
+| 봉 끝 RGB LED | 액추에이터 | R D6 · G D5 · B D3 | 마법봉 상태색 (아래 표) |
+| 진동모터 ELB060416 IN | 액추에이터 | D7 | 어두울 때 오답 알림 |
+| 책상 초록 LED (220Ω) | 액추에이터 | D9 | 정답: 최대 밝기 2초 |
+| 책상 빨강 LED (220Ω) | 액추에이터 | D10 | 오답: 부저와 함께 2초 |
+| 부저 GEC05S | 액추에이터 | D13 → 1kΩ → NPN B | 오답 소리 |
+| LCD1602 I2C | 액추에이터 | SDA A4 · SCL A5 | 주소 0x27 (안 되면 0x3F) |
+
+봉 끝 RGB 상태색
+
+| 상태 | 완성본 RGB (`uno_desk`) | 부품 도착 전 LED 3개 (`uno_kit`) | 언제 |
+|---|---|---|---|
+| 켜짐·대기 | 파랑 (B) | 노랑 | 시작, 글자 입력 후, 결과 표시 2초 후 |
+| 글자 입력 중 | 노랑 (R+G) | 빨강+초록 | 버튼1 누르는 동안 |
+| 제출·판정 중 | 보라 (R+B) | 빨강+노랑 | 버튼2 를 누른 뒤 LLM 판단까지 |
+| 틀림 | 빨강 깜빡임 | 빨강 깜빡임 | 오답 (책상 빨강 LED + 부저 같이) |
+| 맞음 | 초록 | 초록 | 정답 (책상 초록 LED 최대 밝기 같이) |
+
+## 2. 디렉터리 구조
+| 경로 | 내용 |
+|---|---|
+| `arduino/uno_desk/uno_desk.ino` | 책상 Uno 펌웨어: 버튼 디바운스, 조도 전송(`USE_LIGHT`), LCD·봉 끝 RGB 상태색·책상 LED·부저·진동 명령 처리 (논블로킹) |
+| `arduino/uno_kit/uno_kit.ino` | 부품 도착 전 기본 키트용 Uno 펌웨어 (같은 프로토콜, LED 3개·내장 LED로 대체, 조도 없음) |
+| `arduino/nano_imu/nano_imu.ino` | Nano 33 BLE Rev2 IMU(BMI270) 6축 100Hz USB 스트리밍 |
+| `jetson/main.py` | 메인 Perceive-Plan-Act-Report 루프, 지우기, 로그 |
+| `jetson/config.py` | 포트, 글자 목록, 임계값(확신도·조도), LLM 주소 등 모든 설정 |
+| `jetson/hw/serial_link.py` | Uno/Nano Serial 수신 스레드, 포트 자동 판별, IMU 링버퍼, 시뮬레이터 |
+| `jetson/gesture/` | 데이터 수집 `collect.py`, 학습·혼동행렬·ONNX `train.py`, INT8 PTQ `quantize_int8.py`, TensorRT 빌드·지연시간 `build_trt.sh`, 정밀도별 비교 `benchmark.py`, 런타임 `recognizer.py` |
+| `jetson/game/` | 단어 목록 `words.py`, 게임 상태(시도·연속 정답/오답·레벨) `state.py` |
+| `jetson/teacher/tools.py` | LLM 함수 6개 정의 + **실행 전 검증**(이름·타입·범위·상황) |
+| `jetson/teacher/rules.py` | 기획안 3.3 판단 규칙 → 데이터셋 라벨 / LLM 실패 시 대체 / 기준선 |
+| `jetson/teacher/llm_client.py` | llama-server 호출, tool_calls 파싱, 보고 라운드 |
+| `jetson/teacher/executor.py` | 함수 → Uno 명령. 밝음/어두움 피드백 조합 |
+| `finetune/make_dataset.py` | 상황→함수 호출 데이터 700건 생성(8:2), 팀 검토용 `review.csv` |
+| `finetune/data/` | 데이터셋 `train.jsonl`(560건), `test.jsonl`(140건), 검토표 `review.csv` |
+| `finetune/finetune_colab.ipynb` | Colab LoRA 파인튜닝, 튜닝 전/후 평가, GGUF(q8_0) 변환 |
+| `finetune/eval_fc.py`, `fc_metrics.py` | Jetson 에서 기본/튜닝 모델 함수 호출 정확도·지연·tok/s 비교 |
+| `scripts/start_llama_server.sh` | llama-server 실행 (`--jinja` 필수) |
+| `docs/` | 배선도 그림 (완성본, 부품 도착 전 키트) |
+
+TensorRT 엔진·GGUF(용량·장비 의존)와 실행 로그(`jetson/logs/`)는 repo 에 넣지 않고
+아래 스크립트로 다시 만든다.
+
+## 3. 전문가 모델 준비 (제스처 1D-CNN)
+제스처 데이터를 모은 뒤 아래 순서로 모델을 만든다. 학습이 끝나면 작은 `gesture_fp32.onnx`·`gesture_int8_qdq.onnx`·`gesture_meta.json` 은 repo 에 커밋해 둔다 (Nano 33 BLE 가 Jetson 에 연결돼 있어야 함).
+```bash
+cd jetson
+python -m gesture.collect --person kim --reps 40     # 팀원마다 실행. 버튼1 누른 채 그리기, 버튼2 = 직전 삭제
+python -m gesture.train --val-person kim             # 사람별 분리 검증, 혼동행렬 → logs/gesture_confusion.csv, ONNX 변환
+python -m gesture.quantize_int8                      # INT8 PTQ (QDQ ONNX)
+sudo nvpmodel -m 0 && sudo jetson_clocks             # 측정 전 클럭 고정
+bash gesture/build_trt.sh                            # trtexec 로 FP32/FP16/INT8 TensorRT 엔진 빌드 + 지연시간
+```
+결과물: `jetson/models/gesture_fp32.onnx`, `gesture_meta.json`, `gesture_int8_qdq.onnx`, `gesture_*.engine`
+
+## 4. LLM Fine-tuning (Colab)
+- 노트북: [`finetune/finetune_colab.ipynb`](finetune/finetune_colab.ipynb)
+  [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/jinho0627/magic-wand-word-tutor/blob/main/finetune/finetune_colab.ipynb)
+- 데이터셋: `finetune/data/train.jsonl`(560건), `test.jsonl`(140건). 한 줄 = 한 사례
+  `{"id", "ctx": 판정 상황 JSON, "expected": 정답 함수 호출 목록, "messages": system/user/assistant(tool_calls)/tool/assistant(보고) 대화}`
+- 데이터셋 다시 만들기: `python finetune/make_dataset.py --n 700` → `review.csv` 를 팀원이 전수 검토(`ok(O/X)`, `memo` 열).
+  규칙이 바뀌면 `jetson/teacher/rules.py` 수정 후 재생성
+
+실행 순서
+1. Colab 에서 노트북을 열고 런타임을 GPU(T4 이상)로 변경
+2. 왼쪽 파일 패널에 `train.jsonl`, `test.jsonl`, `fc_metrics.py` 업로드 → 전체 실행
+3. 튜닝 전/후 비교표(`colab_eval.json`)와 `magicwand-teacher-q8_0.gguf` 다운로드
+4. GGUF 를 Jetson 으로 전송: `scp magicwand-teacher-q8_0.gguf <user>@<jetson-ip>:~/magic_wand/jetson/models/`
+
+## 5. Jetson 환경 설치
+```bash
+git clone https://github.com/jinho0627/magic-wand-word-tutor ~/magic_wand && cd ~/magic_wand
+sudo usermod -aG dialout $USER     # 시리얼 권한 (재로그인)
+pip install -r requirements-jetson.txt
+# onnxruntime-gpu: JetPack 버전에 맞는 휠을 Jetson AI Lab 에서 설치 (TensorRT EP 사용)
+# llama.cpp CUDA 빌드
+git clone https://github.com/ggml-org/llama.cpp ~/llama.cpp && cd ~/llama.cpp
+cmake -B build -DGGML_CUDA=ON && cmake --build build -j --config Release
+```
+- llama-server 실행: `bash scripts/start_llama_server.sh <gguf 경로>` → `--jinja -ngl 99 -c 4096 --host 127.0.0.1 --port 8080`
+  (`--jinja` 가 있어야 함수 호출이 동작). `base` 를 주면 튜닝 전 Qwen3-1.7B Q8_0 을 내려받아 쓴다 (시연 전에 미리 1회)
+- 모델 파일 위치: 튜닝 GGUF 와 제스처 ONNX/엔진 모두 `jetson/models/`
+
+### Arduino 업로드
+1. Arduino IDE 라이브러리 관리자에서 설치: **LiquidCrystal I2C** (Frank de Brabander), **Arduino_BMI270_BMM150**
+2. 보드 매니저: Uno 는 `Arduino AVR Boards`, Nano 는 `Arduino Mbed OS Nano Boards`
+3. `uno_desk.ino` 맨 위 설정 확인
+   - `RGB_COMMON_ANODE` 공통 양극 RGB 모듈이면 1
+   - `BTN_ACTIVE_HIGH` 버튼 모듈이 누를 때 LOW 를 내면 0
+4. 업로드 후 시리얼 모니터(9600)에서 `READY`, `SEN 512` 같은 줄이 나오면 정상. `WAND DRAW`, `WAND RIGHT`, `DESK WRONG`, `BUZ ERR`, `VIB 2 200`, `LCD 1 hello` 를 직접 보내 동작 확인.
+5. Nano 업로드 후 시리얼 모니터(115200)에서 `IMU ...` 줄이 100Hz 로 나오면 정상.
+
+> 주의: 부저 `tone()` 이 Timer2 를 써서 멜로디 재생 중 D3(파랑) PWM 이 잠깐 멈춘다. 멜로디가 끝나면 자동 복구된다.
+> LCD1602 는 한글을 표시하지 못해 LCD 문구는 영어, 한국어 보고는 터미널·로그에 남는다.
+
+## 6. 실행 방법
+### 6.1 전체 실행 (시연)
+```bash
+bash scripts/start_llama_server.sh jetson/models/magicwand-teacher-q8_0.gguf &   # ① LLM 서버
+cd jetson && python main.py           # ② 메인 앱 (제스처 모델은 앱 안에서 로드). 포트 자동 판별, 안 되면 --uno /dev/ttyACM0 --nano /dev/ttyACM1
+```
+Wi-Fi 를 끄고 다른 터미널에 `jtop` 을 띄워 온디바이스 추론을 보여 준다. 터미널에 매 판정마다
+`[상황] → [호출] → [거부] → [보고] → [시간](LLM ms, 버튼2→피드백 ms, tok/s)` 이 출력되고
+`jetson/logs/session_*.jsonl` 에 같은 내용이 남는다.
+
+### 6.2 부품 도착 전 테스트 (기본 키트, 조도센서 없음)
+![키트 배선도](docs/wiring_kit.png)
+
+| 부품 | Uno 핀 | 완성본에서 대신하는 것 |
+|---|---|---|
+| 버튼1 / 버튼2 (택트, 한쪽 GND) | D2 / D4 | 마법봉 버튼1·2 |
+| LED 빨강 / 초록 / 노랑 (220Ω) | D6 / D5 / D3 | 봉 끝 RGB LED (빨강 = R, 초록 = G, 노랑 = B 대체) |
+| (없음) | | 책상 정답/오답 LED → 없는 것으로 가정 (`DESK` 명령 무시) |
+| 보드 내장 LED | D13 | 진동모터·부저 (깜빡임) |
+| (없음) | | LCD → 터미널에 `[LCD0] ...` 로 출력 |
+
+1. `arduino/uno_kit/uno_kit.ino` 를 Uno 에 업로드 (추가 라이브러리 필요 없음)
+2. `pip install pyserial numpy requests`
+3. 실행
+   ```bash
+   cd jetson
+   python main.py --rules --keyboard            # 포트 자동 판별
+   python main.py --rules --keyboard --uno COM3 # Windows, 포트 직접 지정
+   ```
+   - 버튼1 을 눌렀다 떼면 터미널에 그린 글자를 입력한다 (`T`, 확신도까지 주려면 `A 0.4`). 제스처 모델이 생기면 `--keyboard` 를 뺀다.
+   - 버튼2 짧게 = 판정, 길게(0.8초) = 지우기.
+   - llama-server 를 띄웠다면 `--rules` 를 빼서 LLM 선생님으로 돌린다.
+   - 브레드보드 전원줄(+/−)이 가운데에서 끊긴 긴 보드는 양쪽 절반을 점퍼로 이어야 버튼이 동작한다.
+
+## 7. 검증 방법
+### 7.1 테스트 시나리오 (하드웨어 없이 시뮬레이션)
+```bash
+cd jetson
+python main.py --sim --rules         # 규칙 선생님
+python main.py --sim                 # llama-server 가 떠 있으면 LLM 선생님
+```
+LCD 첫 줄에 나온 목표 단어(아래 예: `TOP`)를 기준으로 입력한다. `d 글자 확신도` = 버튼1 로 글자 하나, `s` = 버튼2 판정, `l 값` = 조도 (`l -1` = 센서 없음).
+
+| 입력 (센서 조건 / 명령) | 전문가 모델 결과 | 기대 함수 호출 | 기대 동작 |
+|---|---|---|---|
+| `d T 0.94` `d O 0.91` `d P 0.9` → `s` | 정답, 확신도 모두 0.6 이상 | `praise`, `next_word` | LCD 칭찬, 봉 끝 초록, 책상 초록 LED, 다음 단어 |
+| `d T 0.94` `d O 0.41` `d P 0.9` → `s` | 정답이지만 2번째 글자 확신도 0.41 | `praise`, `request_redraw(1, low_confidence)` | 칭찬 후 2번째 글자만 다시 그리기 |
+| `d T` `d A` `d P` → `s` (첫 시도) | 오답 | `request_redraw(1, wrong_letter)` | 봉 끝 빨강 깜빡, 책상 빨강 LED + 부저 |
+| 같은 단어 2번째 / 3번째 오답 | 오답 | `give_hint(1, shape)` / `give_hint(1, reveal)` | LCD 에 모양 힌트 / 정답 글자 |
+| 같은 단어 4번째 오답 | 오답 | `set_difficulty(level-1)` (레벨 1 이면 `next_word`) | 쉬운 단어로 변경 |
+| `l 120` 후 판정 | 조도 120 (기준 300 미만) | `set_feedback(60, vibration)` + 판정 호출 | RGB 어둡게, 오답 시 부저 대신 진동 |
+| 연속 3번째 정답 | 정답 | `praise`, `set_difficulty(level+1)` | LCD 에 새 레벨·단어 |
+| 글자 하나 입력 (`d X`) | 글자 1개 | 호출 없음 | 봉 끝 노랑 → 파랑 |
+
+### 7.2 LLM 튜닝 전후 비교 (Jetson, 같은 test 셋 140건)
+```bash
+bash scripts/start_llama_server.sh base &
+python finetune/eval_fc.py --tag base
+bash scripts/start_llama_server.sh jetson/models/magicwand-teacher-q8_0.gguf &
+python finetune/eval_fc.py --tag tuned
+```
+지표: 함수 이름 정확도, 인자 정확도, 호출 불필요 판단 정확도, 평균 응답시간, tok/s → `finetune/results/*.json`.
+기대 결과: 튜닝 후 함수 이름·인자 정확도 상승 (결과 표는 측정 후 기입)
+
+### 7.3 제스처 모델 정밀도별 지연시간 (FP32 / FP16 / INT8)
+```bash
+cd jetson
+bash gesture/build_trt.sh       # trtexec 지연시간 (엔진별)
+python -m gesture.benchmark     # 같은 검증셋으로 정밀도별 정확도·지연 표
+```
+기대 결과: FP16·INT8 이 FP32 보다 지연시간이 짧고 정확도 하락은 작음 (결과 표는 측정 후 기입)
+
+## 8. 팀원 및 역할
+| 이름 | 역할 | 기여도(%) |
+|---|---|---|
+| (기입) | | |
+| (기입) | | |
+| 합계 | | 100 |
+
+## 부록: 팀이 정하면 바꿀 곳
+| 결정 | 수정 위치 |
+|---|---|
+| 글자 6~8개 | `jetson/config.py` `LETTERS` (바꾸면 제스처 데이터 재수집), 단어는 `game/words.py` |
+| 함수 목록·규칙 | `teacher/tools.py`, `teacher/rules.py`, `teacher/prompt.py` → `make_dataset.py` 재실행 |
+| 지우기 방식 | 현재 버튼2 길게. `config.LONG_PRESS_SEC` |

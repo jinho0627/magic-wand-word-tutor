@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+.ipynb_checkpoints/
+.DS_Store
+jetson/logs/
+jetson/models/*.engine
+jetson/models/trt_cache/
+jetson/models/calib.npy
+*.gguf
+finetune/results/*_pred.jsonl

@@ -1,0 +1,7 @@
+# Jetson Orin Nano (JetPack 6.x, Python 3.10)
+pyserial>=3.5
+numpy<2          # JetPack 의 onnxruntime-gpu / torch 휠과 맞추기
+requests
+# onnxruntime-gpu : Jetson AI Lab(pypi.jetson-ai-lab.io) 의 JetPack 버전용 휠 설치 (TensorRT EP 포함)
+# torch           : 제스처 모델 학습을 Jetson 에서 할 때만 (Colab/PC 에서 학습해도 됨)
+onnx
