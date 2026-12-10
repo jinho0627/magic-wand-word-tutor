@@ -46,7 +46,7 @@
 |---|---|---|---|
 | Nano 33 BLE Rev2 IMU(BMI270) | 센서 | 핀 연결 없음 | 봉 끝에 부착, USB 로 Jetson 연결 (IMU 전용) |
 | 버튼1 ONE002 OUT | 센서 | D2 | 누르는 동안 글자 그리기 |
-| 버튼2 ELB060671 OUT | 센서 | D4 | 짧게 = 정답 판정, 0.8초 이상 = 마지막 글자 지우기 |
+| 버튼2 ELB060671 OUT | 센서 | D4 | 짧게 = 정답 판정, 0.8초 이상 = 마지막 글자 지우기 (예비) |
 | TEMT6000 조도 | 센서 | A0 | 어두움 기준 300. 없으면 `uno_desk.ino` 의 `USE_LIGHT 0` |
 | 봉 끝 RGB LED | 액추에이터 | R D6 · G D5 · B D3 | 마법봉 상태색 (아래 표) |
 | 진동모터 ELB060416 IN | 액추에이터 | D7 | 어두울 때 오답 알림 |
@@ -54,6 +54,13 @@
 | 책상 빨강 LED (220Ω) | 액추에이터 | D10 | 오답: 부저와 함께 2초 |
 | 부저 GEC05S | 액추에이터 | D13 → 1kΩ → NPN B | 오답 소리 |
 | LCD1602 I2C | 액추에이터 | SDA A4 · SCL A5 | 주소 0x27 (안 되면 0x3F) |
+
+### 1.5 사용 흐름
+1. LCD 첫 줄에 문제 단어와 빈칸이 나온다 (예: `L1 TOP ___`)
+2. 버튼1 을 누른 채 글자 하나를 공중에 그리고 떼면 제스처 모델이 인식해 빈칸을 채운다. 다음 글자도 같은 방법
+3. 잘못 그렸으면 버튼1 을 누른 채 좌우로 흔들면 직전 글자가 지워진다
+4. 다 채우면 버튼2 를 짧게 눌러 제출 → LLM 이 칭찬·다시 그리기·힌트·난이도 변경을 결정
+5. 틀리면 커서(`?`)가 틀린 글자 중 맨 앞 글자로 이동하고, 다음에 그린 글자가 그 자리를 바꾼다
 
 봉 끝 RGB 상태색
 
@@ -94,7 +101,7 @@ TensorRT 엔진·GGUF(용량·장비 의존)와 실행 로그(`jetson/logs/`)는
 제스처 데이터를 모은 뒤 아래 순서로 모델을 만든다. 학습이 끝나면 작은 `gesture_fp32.onnx`·`gesture_int8_qdq.onnx`·`gesture_meta.json` 은 repo 에 커밋해 둔다 (Nano 33 BLE 가 Jetson 에 연결돼 있어야 함).
 ```bash
 cd jetson
-python -m gesture.collect --person kim --reps 40     # 팀원마다 실행. 버튼1 누른 채 그리기, 버튼2 = 직전 삭제
+python -m gesture.collect --person kim --reps 40     # 팀원마다 실행. 글자 8개 + 좌우 흔들기(DEL). 버튼2 = 직전 샘플 삭제
 python -m gesture.train --val-person kim             # 사람별 분리 검증, 혼동행렬 → logs/gesture_confusion.csv, ONNX 변환
 python -m gesture.quantize_int8                      # INT8 PTQ (QDQ ONNX)
 sudo nvpmodel -m 0 && sudo jetson_clocks             # 측정 전 클럭 고정
@@ -172,6 +179,7 @@ Wi-Fi 를 끄고 다른 터미널에 `jtop` 을 띄워 온디바이스 추론을
    python main.py --rules --keyboard --uno COM3 # Windows, 포트 직접 지정
    ```
    - 버튼1 을 눌렀다 떼면 터미널에 그린 글자를 입력한다 (`T`, 확신도까지 주려면 `A 0.4`). 제스처 모델이 생기면 `--keyboard` 를 뺀다.
+   - 키보드 모드에서 `-` 를 치면 좌우 흔들기(직전 글자 지우기)로 처리된다.
    - 버튼2 짧게 = 판정, 길게(0.8초) = 지우기.
    - llama-server 를 띄웠다면 `--rules` 를 빼서 LLM 선생님으로 돌린다.
    - 브레드보드 전원줄(+/−)이 가운데에서 끊긴 긴 보드는 양쪽 절반을 점퍼로 이어야 버튼이 동작한다.
@@ -226,4 +234,6 @@ python -m gesture.benchmark     # 같은 검증셋으로 정밀도별 정확도�
 |---|---|
 | 글자 6~8개 | `jetson/config.py` `LETTERS` (바꾸면 제스처 데이터 재수집), 단어는 `game/words.py` |
 | 함수 목록·규칙 | `teacher/tools.py`, `teacher/rules.py`, `teacher/prompt.py` → `make_dataset.py` 재실행 |
-| 지우기 방식 | 현재 버튼2 길게. `config.LONG_PRESS_SEC` |
+| 지우기 방식 | 버튼1 누른 채 좌우로 흔들기 = 직전 글자 지우기 (제스처 모델의 `DEL` 클래스, `config.ERASE_GESTURE`). 버튼2 길게는 예비 |
+| 버튼 튐 | 펌웨어 `DEBOUNCE_MS 50` + Jetson 에서 0.12초 미만 버튼1 눌림 무시 (`config.MIN_PRESS_SEC`) |
+| 단어 길이 | LCD 16칸에 맞춰 최대 6글자 (`config.MAX_WORD_LEN`), 단어 목록은 `game/words.py` |

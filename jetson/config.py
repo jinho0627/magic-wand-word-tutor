@@ -14,6 +14,9 @@ NANO_BAUD = 115200
 
 # ---- 글자 / 제스처 모델 (보완 ②) ----
 LETTERS = ["A", "E", "L", "N", "O", "P", "S", "T"]   # 팀 확정 후 수정. 바꾸면 데이터 재수집
+ERASE_GESTURE = "DEL"   # 좌우로 흔들기 = 직전 글자 지우기 (제스처 모델의 9번째 클래스)
+GESTURE_CLASSES = LETTERS + [ERASE_GESTURE]
+MAX_WORD_LEN = 6        # LCD 16칸 첫 줄 "L1 WORD ____" 에 들어가는 최대 단어 길이
 SEQ_LEN = 64            # 제스처 하나를 64 스텝으로 리샘플
 N_CH = 6                # ax ay az gx gy gz
 MIN_SAMPLES = 15        # 이보다 짧은 입력(0.15초 미만)은 무시
@@ -28,7 +31,8 @@ LOW_CONF = 0.60          # 이보다 낮은 확신도 = 다시 그리기 권유
 DARK_LIGHT = 300         # TEMT6000 A0 값이 이보다 낮으면 어두운 환경
 LEVEL_UP_STREAK = 3      # 연속 정답 3회 → 난이도 +1
 MAX_LEVEL = 3
-LONG_PRESS_SEC = 0.8     # 버튼2 길게 = 마지막 글자 지우기 (팀 결정 9장 (c))
+LONG_PRESS_SEC = 0.8     # 버튼2 길게 = 마지막 글자 지우기 (흔들기 지우기의 예비 수단)
+MIN_PRESS_SEC = 0.12     # 버튼1 을 이보다 짧게 누르면 무시 (튐·실수 방지, 펌웨어 디바운스와 별도)
 
 # ---- LLM (llama-server) ----
 LLM_URL = "http://127.0.0.1:8080/v1/chat/completions"

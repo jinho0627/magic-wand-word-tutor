@@ -40,7 +40,7 @@
 #define LCD_ADDR         0x27   // 안 보이면 0x3F 로 변경
 #define RGB_COMMON_ANODE 0      // 공통 양극(+) RGB 모듈이면 1
 #define BTN_ACTIVE_HIGH  1      // 버튼 모듈이 누를 때 LOW 를 내면 0 (키트 택트 스위치는 0)
-#define DEBOUNCE_MS      20
+#define DEBOUNCE_MS      50     // 버튼 튐 방지 (50ms 동안 같은 값이어야 인정)
 #define SENSOR_PERIOD_MS 500
 #define RESULT_HOLD_MS   2000   // 맞음/틀림 표시 시간
 

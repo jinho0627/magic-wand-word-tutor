@@ -54,7 +54,7 @@ def main():
     a = ap.parse_args()
     torch.manual_seed(a.seed); np.random.seed(a.seed); random.seed(a.seed)
 
-    letters = config.LETTERS
+    letters = config.GESTURE_CLASSES   # 글자 8개 + 흔들기(DEL)
     X, y, who = load(letters)
     if a.val_person:
         va = who == a.val_person

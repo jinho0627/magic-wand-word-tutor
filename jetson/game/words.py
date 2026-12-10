@@ -17,7 +17,7 @@ SHAPE_HINT = {  # LCD 16자 제한, 영문만
 
 def words_for(level):
     ok = set(config.LETTERS)
-    ws = [w for w in WORDS.get(level, []) if set(w) <= ok]
+    ws = [w for w in WORDS.get(level, []) if set(w) <= ok and len(w) <= config.MAX_WORD_LEN]
     return ws or [w for lv in WORDS.values() for w in lv if set(w) <= ok]
 
 

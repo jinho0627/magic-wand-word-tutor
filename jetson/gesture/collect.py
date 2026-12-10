@@ -31,14 +31,16 @@ def main():
 
     out = config.DATA_DIR / "gestures" / a.person
     out.mkdir(parents=True, exist_ok=True)
-    plan = [L for L in config.LETTERS for _ in range(a.reps)]
+    plan = [L for L in config.GESTURE_CLASSES for _ in range(a.reps)]   # 흔들기(DEL) 포함
     random.shuffle(plan)   # 순서를 섞어야 피로·습관 편향이 줄어든다
 
     i, last_file, t_down = 0, None, None
     def show():
-        uno.send(f"LCD 0 Draw: {plan[i]}")
+        label = "SHAKE <->" if plan[i] == config.ERASE_GESTURE else plan[i]
+        uno.send(f"LCD 0 Draw: {label}")
         uno.send(f"LCD 1 {i}/{len(plan)} {a.person}")
-        print(f"[{i + 1}/{len(plan)}] 그릴 글자: {plan[i]}  (버튼1 누른 채 그리기, 버튼2=직전 삭제)")
+        what = "좌우로 흔들기 (지우기 제스처)" if plan[i] == config.ERASE_GESTURE else plan[i]
+        print(f"[{i + 1}/{len(plan)}] 그릴 것: {what}  (버튼1 누른 채 그리기, 버튼2=직전 삭제)")
     show()
     while i < len(plan):
         name, val, t = uno.events.get()

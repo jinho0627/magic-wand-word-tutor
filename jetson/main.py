@@ -5,7 +5,7 @@
   python main.py --rules             # LLM 대신 규칙 (비교·디버그용)
   python main.py --sim               # 하드웨어 없이 키보드로 테스트 (LLM 은 --rules 와 같이 쓰거나 서버 사용)
 
-시뮬레이션 명령:  d T 0.93 (글자 T, 확신도 0.93 입력) / s (판정, 버튼2) / x (지우기, 버튼2 길게)
+시뮬레이션 명령:  d T 0.93 (글자 T, 확신도 0.93 입력) / d - (좌우 흔들기 = 지우기) / s (판정, 버튼2) / x (지우기, 버튼2 길게)
                  l 120 (조도, 기본은 센서 없음) / q
 """
 import argparse
@@ -54,6 +54,10 @@ class Agent:
                 self.uno.send("BUZ BEEP")
                 return
             L, conf, _, ms = self.rec.predict(seg)
+        if L == config.ERASE_GESTURE:          # 좌우로 흔들기 = 직전 글자 지우기
+            print(f"[인식] 흔들기(지우기)  확신도 {conf:.2f}  ({ms:.1f} ms)")
+            self.on_erase()
+            return
         self.s.add_letter(L, conf)
         self.ex.refresh_lcd(f"{L} {int(conf * 100)}%")
         self.uno.send("VIB 1 60")
@@ -120,6 +124,10 @@ class Agent:
             if name == "B1" and val == 1:
                 self.b1_t = t
                 self.uno.send(f"WAND DRAW {self.s.led_brightness}")   # 글자 입력 중 색
+            elif name == "B1" and val == 0 and self.b1_t is not None and t - self.b1_t < config.MIN_PRESS_SEC:
+                self.b1_t = None                   # 너무 짧은 눌림 = 튐/실수 → 무시
+                self.uno.send(f"WAND IDLE {self.s.led_brightness}")
+                print("  (버튼1 이 너무 짧게 눌려 무시)")
             elif name == "B1" and val == 0 and self.b1_t is not None and self.keyboard:
                 self.b1_t = None
                 self.uno.send(f"WAND IDLE {self.s.led_brightness}")
@@ -144,10 +152,12 @@ class Agent:
 
     def ask_letter(self):
         """키보드 모드: 버튼1 을 떼면 그린 글자를 직접 입력 (예: 'T' 또는 'T 0.45')."""
-        txt = input(f"  그린 글자 입력 (목표 {self.s.word}, 예: T 또는 T 0.45): ").strip().split()
+        txt = input(f"  그린 글자 입력 (목표 {self.s.word}, 예: T / T 0.45 / - 는 흔들기=지우기): ").strip().split()
         if not txt:
             return None
         conf = float(txt[1]) if len(txt) > 1 else 0.95
+        if txt[0] in ("-", "del", "DEL"):
+            return config.ERASE_GESTURE, conf
         return txt[0].upper()[:1], conf
 
     # ---------- 시뮬레이션 루프 ----------
@@ -164,7 +174,8 @@ class Agent:
             if c == "q":
                 break
             elif c == "d" and len(cmd) >= 2:
-                self.on_letter(sim=(cmd[1].upper(), float(cmd[2]) if len(cmd) > 2 else 0.95))
+                L = config.ERASE_GESTURE if cmd[1] in ("-", "del", "DEL") else cmd[1].upper()
+                self.on_letter(sim=(L, float(cmd[2]) if len(cmd) > 2 else 0.95))
             elif c == "s":
                 self.on_submit(time.perf_counter())
             elif c == "x":
