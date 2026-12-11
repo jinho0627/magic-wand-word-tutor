@@ -40,6 +40,7 @@
 #define LCD_ADDR         0x27   // 안 보이면 0x3F 로 변경
 #define RGB_COMMON_ANODE 0      // 공통 양극(+) RGB 모듈이면 1
 #define BTN_ACTIVE_HIGH  1      // 버튼 모듈이 누를 때 LOW 를 내면 0 (키트 택트 스위치는 0)
+#define BTN2_ACTIVE_HIGH 0      // 버튼2 = 택트 스위치 (D4–GND, 누르면 LOW)
 #define DEBOUNCE_MS      50     // 버튼 튐 방지 (50ms 동안 같은 값이어야 인정)
 #define SENSOR_PERIOD_MS 500
 #define RESULT_HOLD_MS   2000   // 맞음/틀림 표시 시간
@@ -58,7 +59,12 @@ LiquidCrystal_I2C lcd(LCD_ADDR, 16, 2);
 struct Button { uint8_t pin; const char* name; bool stable; bool lastRaw; unsigned long changedAt; };
 Button btns[2] = { {PIN_BTN1, "B1", false, false, 0}, {PIN_BTN2, "B2", false, false, 0} };
 
-bool readPressed(uint8_t pin) { bool v = digitalRead(pin); return BTN_ACTIVE_HIGH ? v : !v; }
+// 61번째 줄 readPressed 교체
+bool readPressed(uint8_t pin) {
+  bool v = digitalRead(pin);
+  bool hi = (pin == PIN_BTN2) ? BTN2_ACTIVE_HIGH : BTN_ACTIVE_HIGH;
+  return hi ? v : !v;
+}
 
 void pollButtons() {
   unsigned long now = millis();
@@ -228,7 +234,7 @@ void pollSerial() {
 void setup() {
   Serial.begin(9600);
   pinMode(PIN_BTN1, BTN_ACTIVE_HIGH ? INPUT : INPUT_PULLUP);
-  pinMode(PIN_BTN2, BTN_ACTIVE_HIGH ? INPUT : INPUT_PULLUP);
+  pinMode(PIN_BTN2, BTN2_ACTIVE_HIGH ? INPUT : INPUT_PULLUP);
   pinMode(PIN_R, OUTPUT); pinMode(PIN_G, OUTPUT); pinMode(PIN_B, OUTPUT);
   pinMode(PIN_DESK_GREEN, OUTPUT); pinMode(PIN_DESK_RED, OUTPUT);
   pinMode(PIN_VIB, OUTPUT); pinMode(PIN_BUZ, OUTPUT);
