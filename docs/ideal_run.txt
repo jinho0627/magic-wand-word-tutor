@@ -1,0 +1,65 @@
+# 마법봉 키보드 모드 정상 실행 예시 (python3 main.py --rules)
+# 실제 코드로 돌린 출력이다 (버튼·조도만 가짜로 넣음). "#" 뒤는 그때 하드웨어에서 보이는 것.
+# 문제: Boy child (정답 SON). 일부러 3번째 글자를 틀렸다가 고쳐서 맞히는 흐름.
+
+$ python3 main.py --rules
+Uno=/dev/ttyACM1  Nano=/dev/ttyACM0
+키보드 모드: 버튼1 을 눌렀다 떼면 터미널에 그린 글자를 입력합니다. (Nano 또는 제스처 모델 없음)
+    [LCD0] Boy child                                  # LCD 첫 줄 = 문제(영어 뜻)
+    [LCD1] Hold B1 & draw                             # 봉 끝 RGB 분홍 (대기)
+
+[문제] Boy child  (정답 SON, level 1)
+  [버튼] B1 눌림                                       # 봉 끝 노랑 (입력 중)
+  [버튼] B1 뗌                                         # 봉 끝 분홍
+  그린 글자 입력 [A E L N O P S T 또는 - (지우기)], Enter=취소: S
+    [LCD0] Boy child
+    [LCD1] L1 S__ S95%                                # 2.5초 뒤 "L1 S__" 로 돌아감
+[인식] S  확신도 0.95  (0.0 ms)  입력=S
+  [버튼] B1 눌림
+  [버튼] B1 뗌
+  그린 글자 입력 [A E L N O P S T 또는 - (지우기)], Enter=취소: O
+    [LCD0] Boy child
+    [LCD1] L1 SO_ O95%
+[인식] O  확신도 0.95  (0.0 ms)  입력=SO
+  [버튼] B1 눌림
+  [버튼] B1 뗌
+  그린 글자 입력 [A E L N O P S T 또는 - (지우기)], Enter=취소: k
+  'k' 은(는) 인식하는 글자가 아니에요. 한 글자만: A E L N O P S T      # 8글자 밖은 거부하고 다시 물음
+  그린 글자 입력 [A E L N O P S T 또는 - (지우기)], Enter=취소: T
+    [LCD0] Boy child
+    [LCD1] L1 SOT T95%
+[인식] T  확신도 0.95  (0.0 ms)  입력=SOT
+  [버튼] B1 눌림
+  [버튼] B1 뗌
+  그린 글자 입력 ['-' (지우기) 만 가능, 칸이 다 찼어요], Enter=취소: N
+  칸이 다 찼어요. 버튼2 로 제출하거나 '-' 로 마지막 글자를 지우세요.  # 3칸이 다 차면 더 안 받음
+  그린 글자 입력 ['-' (지우기) 만 가능, 칸이 다 찼어요], Enter=취소:
+  (입력 취소)
+  [버튼] B2 눌림
+  [버튼] B2 뗌                                         # 봉 끝 보라 (제출·판정 중)
+[상황] {"event": "submit", "target_word": "SON", "input_letters": ["S", "O", "T"], "letter_conf": [0.95, 0.95, 0.95], "is_correct": false, "attempt": 1, "streak": {"correct": 0, "wrong": 0}, "level": 1, "light": 245, "feedback": {"led_brightness": 255, "sound": "buzzer"}}
+    [LCD0] Boy child
+    [LCD1] Redraw #3                                  # 오답: 봉 끝 빨강 2초, 책상 빨강 LED + 부저 + 마법봉 진동
+[호출] request_redraw({"letter_index": 2, "reason": "wrong_letter"}) -> {'ok': True, 'waiting_letter_index': 2}
+[보고] 3번째 글자가 틀려 그 글자만 다시 그리게 했습니다.
+[시간] LLM 0 ms, 버튼2→피드백 1 ms, 0.0 tok/s, source=rules
+    [LCD1] L1 SO?                                     # ? = 다시 그릴 자리. 봉 끝 분홍으로 복귀
+  [버튼] B1 눌림
+  [버튼] B1 뗌
+  그린 글자 입력 [A E L N O P S T 또는 - (지우기)], Enter=취소: N
+    [LCD0] Boy child
+    [LCD1] L1 SON N95%
+[인식] N  확신도 0.95  (0.0 ms)  입력=SON
+  [버튼] B2 눌림
+  [버튼] B2 뗌                                         # 봉 끝 보라
+[상황] {"event": "submit", "target_word": "SON", "input_letters": ["S", "O", "N"], "letter_conf": [0.95, 0.95, 0.95], "is_correct": true, "attempt": 2, "streak": {"correct": 0, "wrong": 1}, "level": 1, "light": 245, "feedback": {"led_brightness": 255, "sound": "buzzer"}}
+    [LCD0] Boy child
+    [LCD1] Great job!                                 # 정답: 봉 끝 초록 2초, 책상 초록 LED (진동 없음)
+[호출] praise({"message": "Great job!"}) -> {'ok': True, 'shown': 'Great job!'}
+    [LCD0] Horse grain
+[호출] next_word({}) -> {'ok': True, 'new_word': 'OAT'}
+[보고] 정답이고 모든 글자 확신도가 높아 칭찬하고 다음 단어를 냈습니다.
+[시간] LLM 0 ms, 버튼2→피드백 0 ms, 0.0 tok/s, source=rules
+
+[문제] Horse grain  (정답 OAT, level 1)
+    [LCD1] L1 ___

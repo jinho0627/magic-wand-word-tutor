@@ -33,6 +33,10 @@ class Lesson:
             self.letters.append(L); self.confs.append(conf)
         self.redraw_index = None
 
+    def is_full(self):
+        """빈칸이 없고 다시 그릴 자리도 없으면 True"""
+        return len(self.letters) >= len(self.word) and self.redraw_index is None
+
     def erase_last(self):
         if self.letters:
             self.letters.pop(); self.confs.pop()

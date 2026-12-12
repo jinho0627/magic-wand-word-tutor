@@ -110,7 +110,7 @@ class UnoLink:
     def send(self, cmd: str):
         with self._lock:
             self.ser.write((cmd + "\n").encode("ascii", "ignore"))
-        if LCD_TO_TERMINAL and cmd.startswith("LCD "):
+        if LCD_TO_TERMINAL and getattr(self, "echo_lcd", True) and cmd.startswith("LCD "):
             print(f"    [LCD{cmd[4]}] {cmd[6:]}")
         if self.log:
             self.log(f"UNO<- {cmd}")

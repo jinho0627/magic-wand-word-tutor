@@ -58,6 +58,10 @@ class Agent:
             print(f"[인식] 흔들기(지우기)  확신도 {conf:.2f}  ({ms:.1f} ms)")
             self.on_erase()
             return
+        if self.s.is_full():                    # 칸이 다 찼으면 더 받지 않음 (제스처 모드 대비)
+            self.ex.refresh_lcd("Full: press B2")
+            print(f"[인식] {L} (칸이 다 차서 무시, 버튼2 로 제출)")
+            return
         self.s.add_letter(L, conf)
         self.ex.refresh_lcd(f"{self.s.lcd_line1()} {L}{int(conf * 100)}%")   # 예) L2 STO_ O95%
         print(f"[인식] {L}  확신도 {conf:.2f}  ({ms:.1f} ms)  입력={''.join(self.s.letters)}")
@@ -150,14 +154,37 @@ class Agent:
                     self.on_submit(time.perf_counter())
 
     def ask_letter(self):
-        """키보드 모드: 버튼1 을 떼면 그린 글자를 직접 입력 (예: 'T' 또는 'T 0.45')."""
-        txt = input(f"  그린 글자 입력 (문제: {self.s.lcd_line0()}, 예: T / T 0.45 / - 는 흔들기=지우기): ").strip().split()
-        if not txt:
-            return None
-        conf = float(txt[1]) if len(txt) > 1 else 0.95
-        if txt[0] in ("-", "del", "DEL"):
-            return config.ERASE_GESTURE, conf
-        return txt[0].upper()[:1], conf
+        """키보드 모드: 버튼1 을 떼면 그린 글자를 직접 입력 (예: 'T' 또는 'T 0.45', '-' = 흔들기=지우기).
+        정해진 8글자와 '-' 만 받고, 잘못 치면 다시 묻는다. 그냥 Enter = 취소."""
+        ok = " ".join(config.LETTERS)
+        full = self.s.is_full()
+        hint = "'-' (지우기) 만 가능, 칸이 다 찼어요" if full else f"{ok} 또는 - (지우기)"
+        self.uno.echo_lcd = False             # 입력하는 동안 LCD 출력이 프롬프트를 끊지 않게
+        try:
+            while True:
+                txt = input(f"  그린 글자 입력 [{hint}], Enter=취소: ").strip().split()
+                if not txt:
+                    print("  (입력 취소)")
+                    return None
+                conf = 0.95
+                if len(txt) > 1:
+                    try:
+                        conf = min(max(float(txt[1]), 0.0), 1.0)
+                    except ValueError:
+                        print("  확신도는 0~1 숫자로 입력하세요. 예: T 0.45")
+                        continue
+                w = txt[0].upper()
+                if w in ("-", "DEL"):
+                    return config.ERASE_GESTURE, conf
+                if len(w) != 1 or w not in config.LETTERS:
+                    print(f"  '{txt[0]}' 은(는) 인식하는 글자가 아니에요. 한 글자만: {ok}")
+                    continue
+                if full:
+                    print("  칸이 다 찼어요. 버튼2 로 제출하거나 '-' 로 마지막 글자를 지우세요.")
+                    continue
+                return w, conf
+        finally:
+            self.uno.echo_lcd = True
 
     # ---------- 시뮬레이션 루프 ----------
     def run_sim(self):
