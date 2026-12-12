@@ -41,9 +41,13 @@
 #define RGB_COMMON_ANODE 0      // 공통 양극(+) RGB 모듈이면 1
 #define BTN_ACTIVE_HIGH  1      // 버튼 모듈이 누를 때 LOW 를 내면 0 (키트 택트 스위치는 0)
 #define BTN2_ACTIVE_HIGH 0      // 버튼2 = 택트 스위치 (D4–GND, 누르면 LOW)
+#define BTN1_AUTO_POLARITY 1    // 1: 부팅할 때 버튼1(3핀 모듈)의 평소 레벨을 읽어 눌림 방향을 자동으로 정함
+                                //    (부팅 중에는 버튼1 을 누르지 말 것). 0 이면 BTN_ACTIVE_HIGH 를 그대로 씀
 #define DEBOUNCE_MS      50     // 버튼 튐 방지 (50ms 동안 같은 값이어야 인정)
 #define SENSOR_PERIOD_MS 500
 #define RESULT_HOLD_MS   2000   // 맞음/틀림 표시 시간
+#define BUZ_ACTIVE_LOW   1      // 부저가 LOW 일 때 울리면 1 (평소 HIGH 로 둬서 조용하게)
+#define BUZ_IDLE         (BUZ_ACTIVE_LOW ? HIGH : LOW)
 
 // ---------------- 핀 ----------------
 const uint8_t PIN_BTN1 = 2, PIN_BTN2 = 4;
@@ -59,10 +63,11 @@ LiquidCrystal_I2C lcd(LCD_ADDR, 16, 2);
 struct Button { uint8_t pin; const char* name; bool stable; bool lastRaw; unsigned long changedAt; };
 Button btns[2] = { {PIN_BTN1, "B1", false, false, 0}, {PIN_BTN2, "B2", false, false, 0} };
 
-// 61번째 줄 readPressed 교체
+bool btn1ActiveHigh = BTN_ACTIVE_HIGH;   // BTN1_AUTO_POLARITY 면 setup() 에서 다시 정함
+
 bool readPressed(uint8_t pin) {
   bool v = digitalRead(pin);
-  bool hi = (pin == PIN_BTN2) ? BTN2_ACTIVE_HIGH : BTN_ACTIVE_HIGH;
+  bool hi = (pin == PIN_BTN2) ? BTN2_ACTIVE_HIGH : btn1ActiveHigh;
   return hi ? v : !v;
 }
 
@@ -138,7 +143,7 @@ void updateMelody() {
   if (!mel) return;
   unsigned long now = millis();
   if ((long)(now - melNext) < 0) return;
-  if (mel[melIdx] == 0) { noTone(PIN_BUZ); digitalWrite(PIN_BUZ, LOW); mel = nullptr; return; }
+  if (mel[melIdx] == 0) { noTone(PIN_BUZ); digitalWrite(PIN_BUZ, BUZ_IDLE); mel = nullptr; return; }
   tone(PIN_BUZ, mel[melIdx], mel[melIdx + 1]);
   melNext = now + mel[melIdx + 1] + 30;
   melIdx += 2;
@@ -216,7 +221,7 @@ void handleCommand(char* cmd) {
   else if (!strcmp(cmd, "OFF")) {
     setWand(W_OFF); desk(0, 0, 0);
     vibLeft = 0; vibOn = false; digitalWrite(PIN_VIB, LOW);
-    mel = nullptr; noTone(PIN_BUZ); digitalWrite(PIN_BUZ, LOW);
+    mel = nullptr; noTone(PIN_BUZ); digitalWrite(PIN_BUZ, BUZ_IDLE);
   }
   else { Serial.print(F("ERR unknown ")); Serial.println(cmd); return; }
   Serial.print(F("OK ")); Serial.println(cmd);
@@ -234,10 +239,23 @@ void pollSerial() {
 void setup() {
   Serial.begin(9600);
   pinMode(PIN_BTN1, BTN_ACTIVE_HIGH ? INPUT : INPUT_PULLUP);
+#if BTN1_AUTO_POLARITY
+  // 버튼1 모듈을 안 누른 상태의 레벨을 0.1초 동안 20번 읽는다.
+  // 평소 LOW  -> 누르면 HIGH (active-high)
+  // 평소 HIGH -> 누르면 LOW  (active-low, 모듈 안에 풀업이 있는 흔한 버튼 모듈)
+  delay(50);
+  int highs = 0;
+  for (int i = 0; i < 20; i++) { highs += digitalRead(PIN_BTN1); delay(5); }
+  btn1ActiveHigh = (highs < 10);
+  Serial.print(F("INFO B1 idle="));
+  if (highs >= 18) Serial.println(F("HIGH -> active-low"));
+  else if (highs <= 2) Serial.println(F("LOW -> active-high"));
+  else { Serial.print(highs); Serial.println(F("/20 FLOATING? add 10k D2-GND")); }
+#endif
   pinMode(PIN_BTN2, BTN2_ACTIVE_HIGH ? INPUT : INPUT_PULLUP);
   pinMode(PIN_R, OUTPUT); pinMode(PIN_G, OUTPUT); pinMode(PIN_B, OUTPUT);
   pinMode(PIN_DESK_GREEN, OUTPUT); pinMode(PIN_DESK_RED, OUTPUT);
-  pinMode(PIN_VIB, OUTPUT); pinMode(PIN_BUZ, OUTPUT);
+  pinMode(PIN_VIB, OUTPUT); pinMode(PIN_BUZ, OUTPUT); digitalWrite(PIN_BUZ, BUZ_IDLE);
   lcd.init(); lcd.backlight();
   lcdPrintRow(0, "Magic Wand");
   lcdPrintRow(1, "Waiting Jetson..");
