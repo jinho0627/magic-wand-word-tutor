@@ -252,5 +252,5 @@ python -m gesture.benchmark     # 같은 검증셋으로 정밀도별 정확도�
 | 글자 6~8개 | `jetson/config.py` `LETTERS` (바꾸면 제스처 데이터 재수집), 단어는 `game/words.py` |
 | 함수 목록·규칙 | `teacher/tools.py`, `teacher/rules.py`, `teacher/prompt.py` → `make_dataset.py` 재실행 |
 | 지우기 방식 | 버튼1 누른 채 좌우로 흔들기 = 직전 글자 지우기 (제스처 모델의 `DEL` 클래스, `config.ERASE_GESTURE`). 버튼2 길게는 예비 |
-| 버튼 튐 | 펌웨어 `DEBOUNCE_MS 10` + Jetson 에서 0.05초 미만 버튼1 눌림 무시 (`config.MIN_PRESS_SEC`) |
+| 버튼 튐 | 펌웨어 `DEBOUNCE_MS 30` + Jetson 에서 0.05초 미만 버튼1 눌림 무시 (`config.MIN_PRESS_SEC`) |
 | 단어 길이 | LCD 16칸에 맞춰 최대 6글자 (`config.MAX_WORD_LEN`), 단어 목록은 `game/words.py` |

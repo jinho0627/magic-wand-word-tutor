@@ -15,7 +15,7 @@
  *
  *  명령은 완성본(uno_desk)과 같다: WAND / DESK / LCD / BUZ / VIB / RGB / PING / OFF
  */
-#define DEBOUNCE_MS      20     // 버튼 튐 방지 (20ms 동안 같은 값이어야 인정)
+#define DEBOUNCE_MS      30     // 버튼 튐 방지 (30ms 동안 같은 값이어야 인정)
 #define SENSOR_PERIOD_MS 500
 #define RESULT_HOLD_MS   2000
 

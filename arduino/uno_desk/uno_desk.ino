@@ -46,7 +46,7 @@
 #define BTN2_ACTIVE_HIGH 0      // 버튼2 = 택트 스위치 (D4–GND, 누르면 LOW)
 #define BTN1_AUTO_POLARITY 1    // 1: 부팅할 때 버튼1(3핀 모듈)의 평소 레벨을 읽어 눌림 방향을 자동으로 정함
                                 //    (부팅 중에는 버튼1 을 누르지 말 것). 0 이면 BTN_ACTIVE_HIGH 를 그대로 씀
-#define DEBOUNCE_MS      10     // 버튼 튐 방지 (10ms 동안 같은 값이어야 인정)
+#define DEBOUNCE_MS      30     // 버튼 튐 방지 (30ms 동안 같은 값이어야 인정)
 #define SENSOR_PERIOD_MS 500
 #define LIGHT_FULL       300    // 조도가 이 값 이상이면 LED 최대 밝기 (실내 약 245 → 약 85%)
 #define MIN_BRIGHT_PCT   25     // 아주 어두울 때 LED 밝기 하한 (%)
