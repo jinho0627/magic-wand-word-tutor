@@ -50,22 +50,30 @@ class _LineReader(threading.Thread):
 def open_port(port, baud):
     if serial is None:
         raise RuntimeError("pip install pyserial")
-    s = serial.Serial(port, baud, timeout=0.05)
+    try:
+        s = serial.Serial(port, baud, timeout=0.05, exclusive=True)   # 같은 포트를 다른 main.py 가 쓰면 바로 오류
+    except serial.SerialException as e:
+        raise SystemExit(f"{port} 를 열 수 없습니다. 다른 터미널의 main.py·시리얼 모니터를 끄세요 "
+                         f"(pkill -f main.py; pkill -f serial-monitor). 원인: {e}")
     time.sleep(2.0)  # Uno 는 포트 열 때 리셋됨
     return s
 
 
-def autodetect_ports(uno_baud=9600, nano_baud=115200, wait=4.0):
-    """ttyACM* 를 열어 READY / IMU 문자열로 Uno·Nano 를 구분."""
+def autodetect_ports(uno_baud=9600, nano_baud=115200, wait=4.0, skip=()):
+    """ttyACM* 를 열어 READY / IMU 문자열로 Uno·Nano 를 구분. skip = 이미 직접 지정한 포트 (열지 않음)."""
+    import os
+    skip = {os.path.realpath(p) for p in skip if p}
     ports = [p.device for p in serial.tools.list_ports.comports()]   # Linux ttyACM*/ttyUSB*, Windows COM*, macOS cu.*
     ports = [d for d in ports if "Bluetooth" not in d and "ttyS" not in d] or ports
+    ports = [d for d in ports if os.path.realpath(d) not in skip]
     uno = nano = None
     for dev in ports:
         for baud in (nano_baud, uno_baud):
             try:
-                s = serial.Serial(dev, baud, timeout=0.2)
-            except Exception:
-                continue
+                s = serial.Serial(dev, baud, timeout=0.2, exclusive=True)
+            except Exception as e:
+                print(f"[포트] {dev} 를 열 수 없음 (다른 프로그램이 사용 중일 수 있음: {e})")
+                break
             t0, text = time.time(), ""
             while time.time() - t0 < wait:
                 text += s.read(256).decode("ascii", "ignore")

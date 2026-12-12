@@ -231,9 +231,9 @@ def main():
 
     from hw.serial_link import NanoLink, UnoLink, autodetect_ports
     uno_p, nano_p = a.uno, a.nano
-    if not uno_p:
-        uno_p, found_nano = autodetect_ports(config.UNO_BAUD, config.NANO_BAUD)
-        nano_p = nano_p or found_nano
+    if not uno_p or not nano_p:            # 하나만 직접 지정해도 나머지는 자동으로 찾는다
+        found_uno, found_nano = autodetect_ports(config.UNO_BAUD, config.NANO_BAUD, skip=[uno_p, nano_p])
+        uno_p, nano_p = uno_p or found_uno, nano_p or found_nano
     print(f"Uno={uno_p}  Nano={nano_p}")
     if not uno_p:
         raise SystemExit("Uno 를 찾지 못했습니다. --uno /dev/ttyACM0 (Windows 는 --uno COM3) 처럼 직접 지정하세요.")
