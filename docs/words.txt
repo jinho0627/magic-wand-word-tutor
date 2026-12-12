@@ -1,0 +1,42 @@
+# 문제(LCD 첫 줄 영어 뜻) | 정답 단어
+# 정답은 위 8개 알파벳으로만 만들 수 있다. 출처: jetson/game/words.py
+# 총 33개
+
+[레벨 1] 3글자 14개
+Opposite of down | TOP
+Cook soup in it  | POT
+Fry eggs in it   | PAN
+Number after 9   | TEN
+Write with it    | PEN
+Catch fish in it | NET
+Past of sit      | SAT
+Short sleep      | NAP
+Tiny insect      | ANT
+Big salt water   | SEA
+Have a meal      | EAT
+Hot leaf drink   | TEA
+Boy child        | SON
+Horse grain      | OAT
+
+[레벨 2] 4글자 11개
+Opposite of go   | STOP
+Small dot        | SPOT
+Short message    | NOTE
+Idea for future  | PLAN
+White and salty  | SALT
+Not on time      | LATE
+Bird's home      | NEST
+Borrowed money   | LOAN
+Before now       | PAST
+Not first        | LAST
+Sea animal barks | SEAL
+
+[레벨 3] 5글자 8개
+Dish for food    | PLATE
+Small rock       | STONE
+Flies in the sky | PLANE
+Past of sleep    | SLEPT
+Green, it grows  | PLANT
+Take, not yours  | STEAL
+Hot bread        | TOAST
+Tooth ____       | PASTE

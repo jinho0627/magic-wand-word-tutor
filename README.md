@@ -34,7 +34,7 @@
 | `set_difficulty(level)` | 레벨 변경 + 새 단어 (LCD 표시) | 연속 3번 정답 ↑ / 4번째 오답 ↓ |
 | `request_redraw(letter_index, reason)` | 해당 글자만 다시 입력 | 첫 오답 / 정답이지만 확신도 낮은 글자 |
 | `give_hint(letter_index, style)` | LCD 힌트 (shape: 모양, reveal: 정답) | 같은 단어 2·3번째 오답 |
-| `set_feedback(led_brightness, sound)` | 봉 끝 RGB 밝기·오답 부저/진동 선택 | 조도 300 미만 = 60 + 진동, 이상 또는 센서 없음 = 255 + 부저 (바뀔 때만) |
+| `set_feedback(led_brightness, sound)` | 봉 끝 RGB 밝기·오답 부저/진동 선택 | 조도 100 미만 = 60 + 진동, 이상 또는 센서 없음 = 255 + 부저 (바뀔 때만) |
 
 글자 입력 중(`letter` 이벤트)에는 LLM 을 부르지 않으며, 이 "호출 불필요" 사례도 데이터셋에 포함된다.
 판정에 유효한 호출이 하나도 없으면 규칙으로 대체(`source=rules-fallback`)한다.
@@ -49,7 +49,7 @@
 | Nano 33 BLE Rev2 IMU(BMI270) | 센서 | 핀 연결 없음 | 봉 끝에 부착, USB 로 Jetson 연결 (IMU 전용) |
 | 버튼1 ONE002 OUT | 센서 | D2 | 누르는 동안 글자 그리기 |
 | 버튼2 택트 스위치 (D4–GND, `BTN2_ACTIVE_HIGH 0`) | 센서 | D4 | 짧게 = 정답 판정, 0.8초 이상 = 마지막 글자 지우기 (예비) |
-| TEMT6000 조도 | 센서 | A0 | 어두움 기준 300. 없으면 `uno_desk.ino` 의 `USE_LIGHT 0` |
+| TEMT6000 조도 | 센서 | A0 | 어두움 기준 100 (실내 실측 약 245). 없으면 `uno_desk.ino` 의 `USE_LIGHT 0` |
 | 봉 끝 RGB LED | 액추에이터 | R D6 · G D5 · B D3 | 마법봉 상태색 (아래 표) |
 | 진동모터 ELB060416 IN | 액추에이터 | D7 | 어두울 때 오답 알림 |
 | 책상 초록 LED (220Ω) | 액추에이터 | D9 | 정답: 최대 밝기 2초 |
@@ -214,7 +214,7 @@ python main.py --sim                 # llama-server 가 떠 있으면 LLM 선생
 | `d T` `d A` `d P` → `s` (첫 시도) | 오답 | `request_redraw(1, wrong_letter)` | 봉 끝 빨강 깜빡, 책상 빨강 LED + 부저 |
 | 같은 단어 2번째 / 3번째 오답 | 오답 | `give_hint(1, shape)` / `give_hint(1, reveal)` | LCD 에 모양 힌트 / 정답 글자 |
 | 같은 단어 4번째 오답 | 오답 | `set_difficulty(level-1)` (레벨 1 이면 `next_word`) | 쉬운 단어로 변경 |
-| `l 120` 후 판정 | 조도 120 (기준 300 미만) | `set_feedback(60, vibration)` + 판정 호출 | RGB 어둡게, 오답 시 부저 대신 진동 |
+| `l 60` 후 판정 | 조도 60 (기준 100 미만) | `set_feedback(60, vibration)` + 판정 호출 | RGB 어둡게, 오답 시 부저 대신 진동 |
 | 연속 3번째 정답 | 정답 | `praise`, `set_difficulty(level+1)` | LCD 에 새 레벨·단어 |
 | 글자 하나 입력 (`d X`) | 글자 1개 | 호출 없음 | 봉 끝 노랑 → 파랑 |
 

@@ -43,7 +43,7 @@
 #define BTN2_ACTIVE_HIGH 0      // 버튼2 = 택트 스위치 (D4–GND, 누르면 LOW)
 #define BTN1_AUTO_POLARITY 1    // 1: 부팅할 때 버튼1(3핀 모듈)의 평소 레벨을 읽어 눌림 방향을 자동으로 정함
                                 //    (부팅 중에는 버튼1 을 누르지 말 것). 0 이면 BTN_ACTIVE_HIGH 를 그대로 씀
-#define DEBOUNCE_MS      50     // 버튼 튐 방지 (50ms 동안 같은 값이어야 인정)
+#define DEBOUNCE_MS      20     // 버튼 튐 방지 (20ms 동안 같은 값이어야 인정)
 #define SENSOR_PERIOD_MS 500
 #define RESULT_HOLD_MS   2000   // 맞음/틀림 표시 시간
 #define BUZ_ACTIVE_LOW   1      // 부저가 LOW 일 때 울리면 1 (평소 HIGH 로 둬서 조용하게)
