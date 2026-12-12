@@ -60,7 +60,6 @@ class Agent:
             return
         self.s.add_letter(L, conf)
         self.ex.refresh_lcd(f"{self.s.lcd_line1()} {L}{int(conf * 100)}%")   # 예) L2 STO_ O95%
-        self.uno.send("VIB 1 60")
         print(f"[인식] {L}  확신도 {conf:.2f}  ({ms:.1f} ms)  입력={''.join(self.s.letters)}")
         ctx = self.s.context("letter", self.light())
         # 글자 입력 중에는 LLM 을 부르지 않는다 (호출 불필요 사례). 기록만 남김

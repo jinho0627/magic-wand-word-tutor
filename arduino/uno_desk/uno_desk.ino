@@ -1,29 +1,32 @@
 /*
  * 제스처 마법봉 - 책상 Arduino Uno 펌웨어 [완성본: 부품 모두 도착 후]
  *
- *  입력  버튼1 ONE002 OUT      D2  (누르는 동안 글자 입력)
- *        버튼2 ELB060671 OUT   D4  (짧게 = 정답 판정 / 길게 = 예비 지우기, 기본 지우기는 좌우 흔들기 DEL)
+ *  입력  버튼1 택트 스위치 모듈 D2  (마법봉, 누르는 동안 글자 입력)
+ *        버튼2 택트 스위치     D4  (책상, D4–GND. 짧게 = 제출 / 길게 = 예비 지우기, 기본 지우기는 좌우 흔들기 DEL)
  *        TEMT6000 OUT          A0  (조도 0~1023, 없으면 USE_LIGHT 0)
  *  출력  봉 끝 RGB LED         R D6 / G D5 / B D3 (PWM)  ← 마법봉 상태 표시
- *        책상 초록 LED         D9  (220Ω)  ← 정답: 최대 밝기
- *        책상 빨강 LED         D10 (220Ω)  ← 오답: 부저와 함께
- *        진동모터 IN           D7
+ *        책상 초록 LED         D9  (220Ω)  ← 정답
+ *        책상 빨강 LED         D10 (220Ω)  ← 오답: 부저·진동과 함께
+ *        진동모터 IN           D7   (마법봉, 오답일 때만)
  *        부저 GEC05S           D13 -> 1kΩ -> NPN 베이스
  *        LCD1602 I2C           SDA(A4) / SCL(A5)
  *
  *  봉 끝 RGB 색 (상태마다 다름)
- *    IDLE  켜짐·대기    파랑 (B)
+ *    IDLE  켜짐·대기    분홍
  *    DRAW  글자 입력 중 노랑 (R+G)
  *    SEND  제출·판정 중 보라 (R+B, 판정 결과가 올 때까지)
- *    WRONG 틀림         빨강 깜빡임 (R, 2초 후 IDLE)
- *    RIGHT 맞음         초록 (G, 2초 후 IDLE)
+ *    WRONG 틀림         빨강 (2초 후 IDLE)
+ *    RIGHT 맞음         초록 (2초 후 IDLE)
+ *
+ *  밝기: 봉 끝 RGB 와 책상 LED 는 모두 조도(A0)에 따라 자동 조절 (밝은 방 = 최대, 어두울수록 어둡게, 최저 MIN_BRIGHT_PCT%)
+ *        LCD 백라이트는 항상 최대(켜짐). 부저(D13)·진동(D7)은 PWM 핀이 아니라 세기 조절 없이 켜고 끄기만 한다
  *
  *  Jetson <-> Uno : USB Serial 9600, 줄 단위 텍스트 프로토콜
  *   Uno -> Jetson
  *     READY / EVT B1 1|0 / EVT B2 1|0 / SEN <light|-1> / OK <CMD> / ERR <내용>
  *   Jetson -> Uno
  *     WAND <IDLE|DRAW|SEND|WRONG|RIGHT> [밝기 0~255]   봉 끝 RGB 상태
- *     DESK <RIGHT|WRONG|OFF>        책상 LED 2초 (RIGHT=초록 최대 밝기, WRONG=빨강. 부저는 BUZ ERR 로 같이 보냄)
+ *     DESK <RIGHT|WRONG|OFF>        책상 LED 2초 (RIGHT=초록, WRONG=빨강. 부저·진동은 BUZ ERR, VIB 로 같이 보냄)
  *     LCD <row 0|1> <text> / LCDCLR LCD (16자, 영문만)
  *     BUZ <ERR|BEEP|LVUP>           부저
  *     VIB <n> <ms>                  진동 n회
@@ -43,8 +46,10 @@
 #define BTN2_ACTIVE_HIGH 0      // 버튼2 = 택트 스위치 (D4–GND, 누르면 LOW)
 #define BTN1_AUTO_POLARITY 1    // 1: 부팅할 때 버튼1(3핀 모듈)의 평소 레벨을 읽어 눌림 방향을 자동으로 정함
                                 //    (부팅 중에는 버튼1 을 누르지 말 것). 0 이면 BTN_ACTIVE_HIGH 를 그대로 씀
-#define DEBOUNCE_MS      20     // 버튼 튐 방지 (20ms 동안 같은 값이어야 인정)
+#define DEBOUNCE_MS      10     // 버튼 튐 방지 (10ms 동안 같은 값이어야 인정)
 #define SENSOR_PERIOD_MS 500
+#define LIGHT_FULL       300    // 조도가 이 값 이상이면 LED 최대 밝기 (실내 약 245 → 약 85%)
+#define MIN_BRIGHT_PCT   25     // 아주 어두울 때 LED 밝기 하한 (%)
 #define RESULT_HOLD_MS   2000   // 맞음/틀림 표시 시간
 #define BUZ_ACTIVE_LOW   1      // 부저가 LOW 일 때 울리면 1 (평소 HIGH 로 둬서 조용하게)
 #define BUZ_IDLE         (BUZ_ACTIVE_LOW ? HIGH : LOW)
@@ -83,6 +88,14 @@ void pollButtons() {
   }
 }
 
+// ---------------- 조도 → 밝기 비율 ----------------
+int lightNow = -1;                       // 최근 조도 (-1 = 센서 없음 → 최대 밝기)
+uint8_t lightPct() {
+  if (lightNow < 0) return 100;
+  return map(constrain(lightNow, 0, LIGHT_FULL), 0, LIGHT_FULL, MIN_BRIGHT_PCT, 100);
+}
+uint8_t dim(uint8_t v) { return (uint16_t)v * lightPct() / 100; }
+
 // ---------------- 봉 끝 RGB 상태 ----------------
 enum WandState { W_OFF, W_IDLE, W_DRAW, W_SEND, W_WRONG, W_RIGHT };
 WandState wand = W_OFF;
@@ -96,7 +109,7 @@ void writeRgb(uint8_t r, uint8_t g, uint8_t b) {
   analogWrite(PIN_R, r); analogWrite(PIN_G, g); analogWrite(PIN_B, b);
 }
 
-uint8_t sc(uint8_t v) { return (uint16_t)v * wandBright / 255; }
+uint8_t sc(uint8_t v) { return dim((uint16_t)v * wandBright / 255); }   // Jetson 밝기(set_feedback) × 조도 비율
 
 void setWand(int s) { wand = (WandState)s; wandSince = millis(); }   // int 인자: Arduino 자동 프로토타입 오류 방지
 
@@ -104,22 +117,23 @@ void updateWand() {
   unsigned long t = millis() - wandSince;
   switch (wand) {
     case W_OFF:   writeRgb(0, 0, 0); break;
-    case W_IDLE:  writeRgb(0, 0, sc(255)); break;                 // 파랑
+    case W_IDLE:  writeRgb(sc(255), sc(20), sc(110)); break;      // 분홍
     case W_DRAW:  writeRgb(sc(255), sc(255), 0); break;           // 노랑
     case W_SEND:  writeRgb(sc(255), 0, sc(255)); break;           // 보라
-    case W_WRONG: writeRgb((t / 200) % 2 ? 0 : sc(255), 0, 0); if (t > RESULT_HOLD_MS) setWand(W_IDLE); break;  // 빨강 깜빡임
+    case W_WRONG: writeRgb(sc(255), 0, 0); if (t > RESULT_HOLD_MS) setWand(W_IDLE); break;  // 빨강
     case W_RIGHT: writeRgb(0, sc(255), 0); if (t > RESULT_HOLD_MS) setWand(W_IDLE); break;  // 초록
   }
 }
 
 // ---------------- 책상 LED ----------------
-unsigned long deskUntil = 0;
+unsigned long deskUntil = 0; uint8_t deskG = 0, deskR = 0;
 void desk(uint8_t green, uint8_t red, unsigned long ms) {
-  analogWrite(PIN_DESK_GREEN, green); analogWrite(PIN_DESK_RED, red);
+  deskG = green; deskR = red;
   deskUntil = ms ? millis() + ms : 0;
 }
 void updateDesk() {
   if (deskUntil && (long)(millis() - deskUntil) >= 0) desk(0, 0, 0);
+  analogWrite(PIN_DESK_GREEN, dim(deskG)); analogWrite(PIN_DESK_RED, dim(deskR));   // 조도에 따라 밝기 조절
 }
 
 // ---------------- 진동 ----------------
@@ -158,6 +172,7 @@ void pollSensors() {
 #if USE_LIGHT
   long sum = 0; for (int i = 0; i < 4; i++) sum += analogRead(PIN_LIGHT);
   int light = sum / 4;
+  lightNow = light;
 #else
   int light = -1;
 #endif
@@ -259,7 +274,7 @@ void setup() {
   lcd.init(); lcd.backlight();
   lcdPrintRow(0, "Magic Wand");
   lcdPrintRow(1, "Waiting Jetson..");
-  setWand(W_IDLE);                 // 켜지면 파랑
+  setWand(W_IDLE);                 // 켜지면 분홍
   Serial.println(F("READY"));
 }
 

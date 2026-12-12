@@ -1,4 +1,4 @@
-"""검증된 함수 호출 → Uno Serial 명령 (③ 행동). 조도에 따른 피드백 조합은 보완 기획안 4장 표 그대로."""
+"""검증된 함수 호출 → Uno Serial 명령 (③ 행동)."""
 import threading
 
 import config
@@ -16,26 +16,22 @@ class Executor:
         self.result_shown = False   # 이번 판정에서 맞음/틀림 색을 보냈는지
 
     # ---- 공통 피드백 ----
-    # 봉 끝 RGB: WAND 상태색 (밝기 = set_feedback 의 led_brightness)
-    # 책상: 정답 = 초록 LED 최대 밝기, 오답 = 빨강 LED + 부저 (어두우면 부저 대신 진동)
+    # 봉 끝 RGB: WAND 상태색 (밝기 = set_feedback 의 led_brightness, Uno 가 조도에 따라 한 번 더 자동 조절)
+    # 책상: 정답 = 초록 LED, 오답 = 빨강 LED + 부저 + 마법봉 진동 (진동은 오답일 때만)
     def success_fx(self):
         self.result_shown = True
         self.uno.send(f"WAND RIGHT {self.s.led_brightness}")
         self.uno.send("DESK RIGHT")
-        if self.s.sound == "vibration":
-            self.uno.send("VIB 1 150")
 
     def error_fx(self):
         self.result_shown = True
         self.uno.send(f"WAND WRONG {self.s.led_brightness}")
         self.uno.send("DESK WRONG")
-        if self.s.sound == "buzzer":
-            self.uno.send("BUZ ERR")
-        else:
-            self.uno.send("VIB 2 200")
+        self.uno.send("BUZ ERR")
+        self.uno.send("VIB 2 200")
 
     def redraw_fx(self):
-        self.uno.send("VIB 1 150")          # 정답이지만 확신도 낮음: 진동으로 다시 그리기 알림
+        pass                                # 정답이지만 확신도 낮음: LCD 안내만 (진동은 오답 전용)
 
     def refresh_lcd(self, line1=None):
         """첫 줄 = 문제(뜻). 둘째 줄 = line1 안내 문구를 MSG_SEC 동안 보여 준 뒤 입력 칸(L1 TO_)으로 복귀.
@@ -95,7 +91,6 @@ class Executor:
         self.s.level = level
         self.s.streak_correct = self.s.streak_wrong = 0
         self.s.new_word()
-        self.uno.send("VIB 2 120")
         # 레벨이 내려가는 경우(못 맞힘)는 정답을 알려 준다
         self.refresh_lcd(f"Level {level}!" if up or solved else f"Ans {old}>Lv{level}")
         return {"ok": True, "level": level, "new_word": self.s.word}

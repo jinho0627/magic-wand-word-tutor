@@ -32,7 +32,7 @@ DARK_LIGHT = 100         # TEMT6000 A0 값이 이보다 낮으면 어두운 환�
 LEVEL_UP_STREAK = 3      # 연속 정답 3회 → 난이도 +1
 MAX_LEVEL = 3
 LONG_PRESS_SEC = 0.8     # 버튼2 길게 = 마지막 글자 지우기 (흔들기 지우기의 예비 수단)
-MIN_PRESS_SEC = 0.12     # 버튼1 을 이보다 짧게 누르면 무시 (튐·실수 방지, 펌웨어 디바운스와 별도)
+MIN_PRESS_SEC = 0.05     # 버튼1 을 이보다 짧게 누르면 무시 (튐·실수 방지, 펌웨어 디바운스와 별도)
 
 # ---- LLM (llama-server) ----
 LLM_URL = "http://127.0.0.1:8080/v1/chat/completions"

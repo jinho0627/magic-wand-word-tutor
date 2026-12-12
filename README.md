@@ -34,7 +34,7 @@
 | `set_difficulty(level)` | 레벨 변경 + 새 단어 (LCD 표시) | 연속 3번 정답 ↑ / 4번째 오답 ↓ |
 | `request_redraw(letter_index, reason)` | 해당 글자만 다시 입력 | 첫 오답 / 정답이지만 확신도 낮은 글자 |
 | `give_hint(letter_index, style)` | LCD 힌트 (shape: 모양, reveal: 정답) | 같은 단어 2·3번째 오답 |
-| `set_feedback(led_brightness, sound)` | 봉 끝 RGB 밝기·오답 부저/진동 선택 | 조도 100 미만 = 60 + 진동, 이상 또는 센서 없음 = 255 + 부저 (바뀔 때만) |
+| `set_feedback(led_brightness, sound)` | 봉 끝 RGB 기본 밝기 | 조도 100 미만 = 60, 이상 또는 센서 없음 = 255 (바뀔 때만). `sound` 는 학습 데이터 호환용으로 남겨 두었고, 현재 오답은 항상 부저 + 진동 |
 
 글자 입력 중(`letter` 이벤트)에는 LLM 을 부르지 않으며, 이 "호출 불필요" 사례도 데이터셋에 포함된다.
 판정에 유효한 호출이 하나도 없으면 규칙으로 대체(`source=rules-fallback`)한다.
@@ -51,9 +51,9 @@
 | 버튼2 택트 스위치 (D4–GND, `BTN2_ACTIVE_HIGH 0`) | 센서 | D4 | 짧게 = 정답 판정, 0.8초 이상 = 마지막 글자 지우기 (예비) |
 | TEMT6000 조도 | 센서 | A0 | 어두움 기준 100 (실내 실측 약 245). 없으면 `uno_desk.ino` 의 `USE_LIGHT 0` |
 | 봉 끝 RGB LED | 액추에이터 | R D6 · G D5 · B D3 | 마법봉 상태색 (아래 표) |
-| 진동모터 ELB060416 IN | 액추에이터 | D7 | 어두울 때 오답 알림 |
-| 책상 초록 LED (220Ω) | 액추에이터 | D9 | 정답: 최대 밝기 2초 |
-| 책상 빨강 LED (220Ω) | 액추에이터 | D10 | 오답: 부저와 함께 2초 |
+| 진동모터 ELB060416 IN | 액추에이터 | D7 | 오답일 때만 진동 (마법봉) |
+| 책상 초록 LED (220Ω) | 액추에이터 | D9 | 정답: 2초 (밝기는 조도에 따라) |
+| 책상 빨강 LED (220Ω) | 액추에이터 | D10 | 오답: 부저·진동과 함께 2초 |
 | 부저 GEC05S | 액추에이터 | D13 → 1kΩ → NPN B | 오답 소리 |
 | LCD1602 I2C | 액추에이터 | SDA A4 · SCL A5 | 주소 0x27 (안 되면 0x3F) |
 
@@ -75,11 +75,13 @@
 
 | 상태 | 완성본 RGB (`uno_desk`) | 부품 도착 전 LED 3개 (`uno_kit`) | 언제 |
 |---|---|---|---|
-| 켜짐·대기 | 파랑 (B) | 노랑 | 시작, 글자 입력 후, 결과 표시 2초 후 |
+| 켜짐·대기 | 분홍 | 노랑 | 시작, 글자 입력 후, 결과 표시 2초 후 |
 | 글자 입력 중 | 노랑 (R+G) | 빨강+초록 | 버튼1 누르는 동안 |
 | 제출·판정 중 | 보라 (R+B) | 빨강+노랑 | 버튼2 를 누른 뒤 LLM 판단까지 |
-| 틀림 | 빨강 깜빡임 | 빨강 깜빡임 | 오답 (책상 빨강 LED + 부저 같이) |
-| 맞음 | 초록 | 초록 | 정답 (책상 초록 LED 최대 밝기 같이) |
+| 틀림 | 빨강 | 빨강 깜빡임 | 오답 (책상 빨강 LED + 부저 + 마법봉 진동 같이) |
+| 맞음 | 초록 | 초록 | 정답 (책상 초록 LED 같이) |
+
+밝기: 봉 끝 RGB·책상 LED 는 조도에 따라 Uno 가 자동 조절한다 (조도 300 이상 = 최대, 어두울수록 어둡게, 최저 25%). 봉 끝 RGB 는 여기에 `set_feedback` 밝기가 곱해진다. LCD 백라이트는 항상 켜짐(최대). 부저·진동은 PWM 핀이 아니라 세기 조절 없이 켜고 끄기만 한다. 진동은 오답일 때만 울린다.
 
 ## 2. 디렉터리 구조
 | 경로 | 내용 |
@@ -160,7 +162,7 @@ cmake -B build -DGGML_CUDA=ON && cmake --build build -j --config Release
 4. 업로드 후 시리얼 모니터(9600)에서 `READY`, `SEN 512` 같은 줄이 나오면 정상. `WAND DRAW`, `WAND RIGHT`, `DESK WRONG`, `BUZ ERR`, `VIB 2 200`, `LCD 1 hello` 를 직접 보내 동작 확인.
 5. Nano 업로드 후 시리얼 모니터(115200)에서 `IMU ...` 줄이 100Hz 로 나오면 정상.
 
-> 주의: 부저 `tone()` 이 Timer2 를 써서 멜로디 재생 중 D3(파랑) PWM 이 잠깐 멈춘다. 멜로디가 끝나면 자동 복구된다.
+> 주의: 부저 `tone()` 이 Timer2 를 써서 멜로디 재생 중 D3(RGB 파랑) PWM 이 잠깐 멈춘다. 오답 때는 빨강만 켜지므로 보이는 차이는 없고, 멜로디가 끝나면 자동 복구된다.
 > LCD1602 는 한글을 표시하지 못해 LCD 문구는 영어, 한국어 보고는 터미널·로그에 남는다.
 
 ## 6. 실행 방법
@@ -211,12 +213,12 @@ python main.py --sim                 # llama-server 가 떠 있으면 LLM 선생
 |---|---|---|---|
 | `d T 0.94` `d O 0.91` `d P 0.9` → `s` | 정답, 확신도 모두 0.6 이상 | `praise`, `next_word` | LCD 칭찬, 봉 끝 초록, 책상 초록 LED, 다음 단어 |
 | `d T 0.94` `d O 0.41` `d P 0.9` → `s` | 정답이지만 2번째 글자 확신도 0.41 | `praise`, `request_redraw(1, low_confidence)` | 칭찬 후 2번째 글자만 다시 그리기 |
-| `d T` `d A` `d P` → `s` (첫 시도) | 오답 | `request_redraw(1, wrong_letter)` | 봉 끝 빨강 깜빡, 책상 빨강 LED + 부저 |
+| `d T` `d A` `d P` → `s` (첫 시도) | 오답 | `request_redraw(1, wrong_letter)` | 봉 끝 빨강, 책상 빨강 LED + 부저 + 진동 |
 | 같은 단어 2번째 / 3번째 오답 | 오답 | `give_hint(1, shape)` / `give_hint(1, reveal)` | LCD 에 모양 힌트 / 정답 글자 |
 | 같은 단어 4번째 오답 | 오답 | `set_difficulty(level-1)` (레벨 1 이면 `next_word`) | 쉬운 단어로 변경 |
-| `l 60` 후 판정 | 조도 60 (기준 100 미만) | `set_feedback(60, vibration)` + 판정 호출 | RGB 어둡게, 오답 시 부저 대신 진동 |
+| `l 60` 후 판정 | 조도 60 (기준 100 미만) | `set_feedback(60, vibration)` + 판정 호출 | 봉 끝 RGB 어둡게 |
 | 연속 3번째 정답 | 정답 | `praise`, `set_difficulty(level+1)` | LCD 에 새 레벨·단어 |
-| 글자 하나 입력 (`d X`) | 글자 1개 | 호출 없음 | 봉 끝 노랑 → 파랑 |
+| 글자 하나 입력 (`d X`) | 글자 1개 | 호출 없음 | 봉 끝 노랑 → 분홍 |
 
 ### 7.2 LLM 튜닝 전후 비교 (Jetson, 같은 test 셋 300건)
 ```bash
@@ -250,5 +252,5 @@ python -m gesture.benchmark     # 같은 검증셋으로 정밀도별 정확도�
 | 글자 6~8개 | `jetson/config.py` `LETTERS` (바꾸면 제스처 데이터 재수집), 단어는 `game/words.py` |
 | 함수 목록·규칙 | `teacher/tools.py`, `teacher/rules.py`, `teacher/prompt.py` → `make_dataset.py` 재실행 |
 | 지우기 방식 | 버튼1 누른 채 좌우로 흔들기 = 직전 글자 지우기 (제스처 모델의 `DEL` 클래스, `config.ERASE_GESTURE`). 버튼2 길게는 예비 |
-| 버튼 튐 | 펌웨어 `DEBOUNCE_MS 50` + Jetson 에서 0.12초 미만 버튼1 눌림 무시 (`config.MIN_PRESS_SEC`) |
+| 버튼 튐 | 펌웨어 `DEBOUNCE_MS 10` + Jetson 에서 0.05초 미만 버튼1 눌림 무시 (`config.MIN_PRESS_SEC`) |
 | 단어 길이 | LCD 16칸에 맞춰 최대 6글자 (`config.MAX_WORD_LEN`), 단어 목록은 `game/words.py` |
