@@ -44,7 +44,10 @@ class _LineReader(threading.Thread):
                 raw, buf = buf.split(b"\n", 1)
                 line = raw.decode("ascii", "ignore").strip()
                 if line:
-                    self.on_line(time.monotonic(), line)
+                    try:
+                        self.on_line(time.monotonic(), line)
+                    except Exception as e:   # 깨진 줄 하나 때문에 수신이 멈추지 않게
+                        print(f"[serial] 이해할 수 없는 줄 무시: {line!r} ({e})")
 
 
 def open_port(port, baud):
@@ -98,13 +101,22 @@ class UnoLink:
         self.light, self.sensor_t = None, 0.0
         self.log = log
         self._lock = threading.Lock()
+        self.on_reset = None              # Uno 가 실행 중에 재시작(READY)하면 부를 함수 (main.Agent 가 지정)
+        self.opened_t = time.monotonic()
         self.reader = _LineReader(self.ser, self._on_line)
         self.reader.start()
 
     def _on_line(self, t, line):
         parts = line.split()
-        if parts[0] == "EVT" and len(parts) == 3:
+        if parts[0] == "EVT" and len(parts) == 3 and parts[1] in ("B1", "B2") and parts[2] in ("0", "1"):
             self.events.put((parts[1], int(parts[2]), t))
+        elif parts[0] == "INFO":
+            print("[uno]", line)                         # 예) INFO B1 idle=HIGH -> active-low
+        elif parts[0] == "READY":
+            if t - self.opened_t > 3.0:
+                print("[uno] !! Uno 가 실행 중에 재시작됐습니다 (전원 흔들림·리셋·다른 프로그램이 포트를 엶). 화면을 다시 보냅니다.")
+                if self.on_reset:
+                    self.on_reset()
         elif parts[0] == "SEN" and len(parts) >= 2:
             lt = int(parts[1])
             self.light = None if lt < 0 else lt          # -1 = 조도센서 없음

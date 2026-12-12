@@ -28,6 +28,14 @@ class Agent:
         config.LOG_DIR.mkdir(exist_ok=True)
         self.logf = open(config.LOG_DIR / f"session_{datetime.now():%Y%m%d_%H%M%S}.jsonl", "a", encoding="utf-8")
         self.b1_t = self.b2_t = None
+        if hasattr(uno, "on_reset"):
+            uno.on_reset = self.resync
+
+    def resync(self):
+        """Uno 가 재시작되면 버튼 상태를 버리고 RGB·LCD 를 다시 보낸다."""
+        self.b1_t = self.b2_t = None
+        self.uno.send(f"WAND IDLE {self.s.led_brightness}")
+        self.ex.refresh_lcd()
 
     def log(self, kind, **kw):
         kw.update(kind=kind, t=time.time())
