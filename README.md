@@ -22,7 +22,7 @@
 | 구성 | 역할 |
 |---|---|
 | 전문가 모델: 제스처 1D-CNN | 버튼1 을 누른 동안의 IMU 6축 데이터 → 글자 + 확신도. ONNX → TensorRT(FP32/FP16/INT8) |
-| LLM 선생님: Qwen3-1.7B + LoRA (GGUF q8_0) | 판정 상황(입력 글자, 확신도, 정답 여부, 시도 횟수, 연속 정답/오답, 레벨, 조도)을 받아 아래 함수 중 무엇을 부를지 결정 |
+| LLM 선생님: Qwen3-1.7B (GGUF q8_0) + LoRA 어댑터 (GGUF f16) | 판정 상황(입력 글자, 확신도, 정답 여부, 시도 횟수, 연속 정답/오답, 레벨, 조도)을 받아 아래 함수 중 무엇을 부를지 결정 |
 | 검증기 `teacher/tools.py` | LLM 이 낸 함수 이름·인자 타입·범위·상황을 실행 전에 검사, 틀리면 실행하지 않고 `[거부]` 로 기록 |
 | 규칙 `teacher/rules.py` | 데이터셋 정답 라벨, LLM 실패 시 대체, 성능 비교 기준선 |
 
@@ -98,7 +98,7 @@
 | `jetson/teacher/executor.py` | 함수 → Uno 명령. 밝음/어두움 피드백 조합 |
 | `finetune/make_dataset.py` | 상황→함수 호출 데이터 1500건 생성(8:2), 팀 검토용 `review.csv` |
 | `finetune/data/` | 데이터셋 `train.jsonl`(1200건), `test.jsonl`(300건), 검토표 `review.csv` |
-| `finetune/finetune_colab.ipynb` | Colab LoRA 파인튜닝, 튜닝 전/후 평가, GGUF(q8_0) 변환 |
+| `finetune/finetune_colab.ipynb` | Colab LoRA 파인튜닝, 튜닝 전/후 평가, LoRA 어댑터 GGUF 변환 |
 | `finetune/eval_fc.py`, `fc_metrics.py` | Jetson 에서 기본/튜닝 모델 함수 호출 정확도·지연·tok/s 비교 |
 | `scripts/start_llama_server.sh` | llama-server 실행 (`--jinja` 필수) |
 | `docs/` | 배선도 그림 (완성본, 부품 도착 전 키트) |
@@ -131,8 +131,11 @@ bash gesture/build_trt.sh                            # trtexec 로 FP32/FP16/INT
 실행 순서
 1. Colab 에서 노트북을 열고 런타임을 GPU(T4 이상)로 변경
 2. 왼쪽 파일 패널에 `train.jsonl`, `test.jsonl`, `fc_metrics.py` 업로드 → 전체 실행
-3. 튜닝 전/후 비교표(`colab_eval.json`)와 `magicwand-teacher-q8_0.gguf` 다운로드
-4. GGUF 를 Jetson 으로 전송: `scp magicwand-teacher-q8_0.gguf <user>@<jetson-ip>:~/magic_wand/jetson/models/`
+3. 튜닝 전/후 비교표(`colab_eval.json`)와 `magicwand-teacher-lora-f16.gguf`(LoRA 어댑터, 약 35MB) 다운로드
+4. Jetson 으로 전송: `scp magicwand-teacher-lora-f16.gguf <user>@<jetson-ip>:~/magic_wand/jetson/models/`
+   기본 모델 `Qwen3-1.7B-Q8_0.gguf`(Hugging Face `Qwen/Qwen3-1.7B-GGUF`)도 같은 폴더에 둔다
+
+> 처음에는 LoRA 를 기본 모델에 병합한 뒤 q8_0 으로 변환했는데, Jetson 평가 점수가 튜닝 전과 소수점까지 같았다. LoRA 가 바꾼 작은 값이 8비트 양자화 오차에 묻힌 것으로 보고, 어댑터를 따로 f16 GGUF 로 저장해 실행 시 `--lora` 로 얹는 방식으로 바꿨다.
 
 ## 5. Jetson 환경 설치
 ```bash
@@ -144,9 +147,9 @@ pip install -r requirements-jetson.txt
 git clone https://github.com/ggml-org/llama.cpp ~/llama.cpp && cd ~/llama.cpp
 cmake -B build -DGGML_CUDA=ON && cmake --build build -j --config Release
 ```
-- llama-server 실행: `bash scripts/start_llama_server.sh <gguf 경로>` → `--jinja -ngl 99 -c 4096 --host 127.0.0.1 --port 8080`
-  (`--jinja` 가 있어야 함수 호출이 동작). `base` 를 주면 튜닝 전 Qwen3-1.7B Q8_0 을 내려받아 쓴다 (시연 전에 미리 1회)
-- 모델 파일 위치: 튜닝 GGUF 와 제스처 ONNX/엔진 모두 `jetson/models/`
+- llama-server 실행: `bash scripts/start_llama_server.sh` (튜닝 모델 = 기본 모델 + `--lora` 어댑터), `... base` (튜닝 전)
+  → `--jinja -ngl 99 -c 2048 -fa on -ctk q8_0 -ctv q8_0`. `--jinja` 가 있어야 함수 호출이 동작하고, 8GB 공유 메모리에서 KV 캐시 할당 실패를 피하려고 컨텍스트 2048·KV 8비트를 쓴다
+- 모델 파일 위치: LLM GGUF(기본 모델, LoRA 어댑터)와 제스처 ONNX/엔진 모두 `jetson/models/`
 
 ### Arduino 업로드
 1. Arduino IDE 라이브러리 관리자에서 설치: **LiquidCrystal I2C** (Frank de Brabander), **Arduino_BMI270_BMM150**
@@ -163,7 +166,7 @@ cmake -B build -DGGML_CUDA=ON && cmake --build build -j --config Release
 ## 6. 실행 방법
 ### 6.1 전체 실행 (시연)
 ```bash
-bash scripts/start_llama_server.sh jetson/models/magicwand-teacher-q8_0.gguf &   # ① LLM 서버
+bash scripts/start_llama_server.sh &   # ① LLM 서버 (튜닝 모델)
 cd jetson && python main.py           # ② 메인 앱 (제스처 모델은 앱 안에서 로드). 포트 자동 판별, 안 되면 --uno /dev/ttyACM0 --nano /dev/ttyACM1
 ```
 Wi-Fi 를 끄고 다른 터미널에 `jtop` 을 띄워 온디바이스 추론을 보여 준다. 터미널에 매 판정마다
@@ -217,9 +220,10 @@ python main.py --sim                 # llama-server 가 떠 있으면 LLM 선생
 
 ### 7.2 LLM 튜닝 전후 비교 (Jetson, 같은 test 셋 300건)
 ```bash
-bash scripts/start_llama_server.sh base &
+bash scripts/start_llama_server.sh base &     # listening on 이 뜬 뒤 평가
 python finetune/eval_fc.py --tag base
-bash scripts/start_llama_server.sh jetson/models/magicwand-teacher-q8_0.gguf &
+pkill -f llama-server
+bash scripts/start_llama_server.sh tuned &
 python finetune/eval_fc.py --tag tuned
 ```
 지표: 함수 이름 정확도, 인자 정확도, 호출 불필요 판단 정확도, 평균 응답시간, tok/s → `finetune/results/*.json`.
