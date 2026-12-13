@@ -15,7 +15,7 @@
 ## 1. 시스템 구성
 
 ### 1.1 Jetson
-- Jetson Orin Nano / JetPack 6.x, Python 3.10 (시연 장비 버전 확인 후 정확히 기입)
+- Jetson Orin Nano / JetPack 6.2 (L4T R36.4.7), TensorRT 10.3, Python 3.10
 - 네트워크 없이 동작: LLM(llama-server)과 제스처 모델 모두 Jetson 안에서 추론
 
 ### 1.2 LLM 오케스트레이터와 전문가 모델
@@ -229,7 +229,15 @@ bash scripts/start_llama_server.sh tuned &
 python finetune/eval_fc.py --tag tuned
 ```
 지표: 함수 이름 정확도, 인자 정확도, 호출 불필요 판단 정확도, 평균 응답시간, tok/s → `finetune/results/*.json`.
-기대 결과: 튜닝 후 함수 이름·인자 정확도 상승 (결과 표는 측정 후 기입)
+결과 (Jetson, test 300건):
+
+| 모델 | 함수 이름 | 전체 정답(full) | 평균 응답시간 | tok/s |
+|---|---|---|---|---|
+| 튜닝 전 (Qwen3-1.7B q8_0) | 0.103 | 0.063 | 893 ms | 33.0 |
+| 튜닝 후 (+ LoRA 어댑터 f16) | 1.000 | 1.000 | 1561 ms | 25.9 |
+
+튜닝 후에는 모든 지표(함수 이름·인자·호출 불필요 판단·전체)가 1.0 이다. 응답이 느려진 건 LoRA 어댑터를 따로 얹어 계산하기 때문이다.
+실제 게임에서는 LLM 한 번 호출에 2667 ms, 버튼2 → 피드백까지 2726 ms 가 걸렸다.
 
 ### 7.3 제스처 모델 정밀도별 지연시간 (FP32 / FP16 / INT8)
 ```bash
@@ -237,13 +245,23 @@ cd jetson
 bash gesture/build_trt.sh       # trtexec 지연시간 (엔진별)
 python -m gesture.benchmark     # 같은 검증셋으로 정밀도별 정확도·지연 표
 ```
-기대 결과: FP16·INT8 이 FP32 보다 지연시간이 짧고 정확도 하락은 작음 (결과 표는 측정 후 기입)
+결과 (Jetson, trtexec 평균 GPU 시간):
+
+| 정밀도 | 평균 GPU 시간 |
+|---|---|
+| FP32 | 0.113 ms |
+| FP16 | 0.106 ms |
+| INT8 (QDQ) | 0.128 ms |
+
+모델이 작아(입력 64×6) 세 정밀도 모두 0.1 ms 수준이다. INT8 은 Q/DQ 변환 비용 때문에 오히려 조금 느렸다. 전체 응답시간은 LLM 이 대부분을 차지한다.
 
 ## 8. 팀원 및 역할
 | 이름 | 역할 | 기여도(%) |
 |---|---|---|
-| (기입) | | |
-| (기입) | | |
+| jinho0627 | (역할 기입) | 33 |
+| moong119 | (역할 기입) | 33 |
+| edbsco0416 | (역할 기입) | 33 |
+| Claude (AI 도구) | 코드·문서 작성 보조 | 1 |
 | 합계 | | 100 |
 
 ## 부록: 팀이 정하면 바꿀 곳
