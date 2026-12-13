@@ -3,7 +3,7 @@
 마법봉으로 허공에 영어 글자를 그리면, Jetson 위의 **제스처 인식 1D-CNN(전문가 모델)** 이 글자를 알아보고
 **파인튜닝한 LLM 선생님(llama.cpp)** 이 함수 호출로 칭찬·힌트·다시 그리기·난이도·피드백 방식을 정하는 온디바이스 학습 도구.
 
-- 시연 영상: (촬영 후 링크 추가)
+- 시연 영상: [docs/demo.mp4](docs/demo.mp4) (68초, 1080p. 브라우저에서 재생되지 않으면 내려받아 보세요)
 
 ```
 마법봉 Nano 33 BLE Rev2 ──USB②── IMU 100Hz ─┐
@@ -228,7 +228,7 @@ pkill -f llama-server
 bash scripts/start_llama_server.sh tuned &
 python finetune/eval_fc.py --tag tuned
 ```
-지표: 함수 이름 정확도, 인자 정확도, 호출 불필요 판단 정확도, 평균 응답시간, tok/s → `finetune/results/*.json`.
+지표: 함수 이름 정확도, 인자 정확도, 호출 불필요 판단 정확도, 평균 응답시간, tok/s → `finetune/results/*.json`. Jetson에서 잰 결과는 `finetune/results/base.json`(튜닝 전), `tuned.json`(튜닝 후)에 있다.
 결과 (Jetson, test 300건):
 
 | 모델 | 함수 이름 | 전체 정답(full) | 평균 응답시간 | tok/s |
@@ -255,12 +255,21 @@ python -m gesture.benchmark     # 같은 검증셋으로 정밀도별 정확도�
 
 모델이 작아(입력 64×6) 세 정밀도 모두 0.1 ms 수준이다. INT8 은 Q/DQ 변환 비용 때문에 오히려 조금 느렸다. 전체 응답시간은 LLM 이 대부분을 차지한다.
 
+정확도 (Jetson onnxruntime, 학습에 쓰지 않은 jinho 데이터 180개, `python -m gesture.benchmark --val-person jinho`):
+
+| 정밀도 | 정확도 | CPU 지연시간 |
+|---|---|---|
+| FP32 | 0.972 | 0.137 ms |
+| INT8 (QDQ) | 0.967 | 0.182 ms |
+
+Jetson 의 onnxruntime 은 CPU 빌드라 게임에서는 CPU FP32 로 인식한다. 모델 파일과 원본 출력은 `jetson/models/` (`gesture_fp32.onnx`, `gesture_int8_qdq.onnx`, `gesture_meta.json`, `gesture_benchmark_jinho.txt`)에 있다.
+
 ## 8. 팀원 및 역할
 | 이름 | 역할 | 기여도(%) |
 |---|---|---|
-| jinho0627 | (역할 기입) | 33 |
-| moong119 | (역할 기입) | 33 |
-| edbsco0416 | (역할 기입) | 33 |
+| 유진호 (jinho0627, 팀장) | Jetson 코드 실행·통합, 제스처 1D-CNN 학습과 ONNX·INT8·TensorRT 최적화, Colab LoRA 파인튜닝과 Jetson 배포·평가, 제스처 데이터 180개 수집, 시연 | 33 |
+| 이승헌 (moong119) | 책상 Uno·마법봉 회로 배선과 하드웨어 디버깅(버튼 잡음 등), 제스처 데이터 180개 수집, 시연 | 33 |
+| 이윤채 (edbsco0416) | 최종 보고서·발표자료 작성, 회로 배선, 제스처 데이터 180개 수집, 시연 | 33 |
 | Claude (AI 도구) | 코드·문서 작성 보조 | 1 |
 | 합계 | | 100 |
 

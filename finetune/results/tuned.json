@@ -1,0 +1,12 @@
+{
+  "n": 300,
+  "name_acc": 1.0,
+  "args_acc": 1.0,
+  "full_acc": 1.0,
+  "nocall_acc": 1.0,
+  "call_recall": 1.0,
+  "tag": "tuned",
+  "latency_ms_mean": 1561.363802040011,
+  "latency_ms_p50": 1581.2405434999164,
+  "tok_per_s": 25.887787480401784
+}
