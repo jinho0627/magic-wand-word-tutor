@@ -61,6 +61,11 @@ class Agent:
             if len(seg) < config.MIN_SAMPLES:
                 self.uno.send("BUZ BEEP")
                 return
+            from gesture.motion import is_real_motion
+            moved, gpk, _ = is_real_motion(seg)
+            if not moved:                      # 버튼만 눌리고 마법봉은 가만히 있음 = 유령 눌림
+                print(f"  (움직임 없음: 각속도 최대 {gpk:.0f}도/초 → 버튼 잡음으로 보고 무시)")
+                return
             L, conf, _, ms = self.rec.predict(seg)
         if L == config.ERASE_GESTURE:          # 좌우로 흔들기 = 직전 글자 지우기
             print(f"[인식] 흔들기(지우기)  확신도 {conf:.2f}  ({ms:.1f} ms)")

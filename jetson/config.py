@@ -20,6 +20,11 @@ MAX_WORD_LEN = 6        # LCD 16칸 첫 줄 "L1 WORD ____" 에 들어가는 최�
 SEQ_LEN = 64            # 제스처 하나를 64 스텝으로 리샘플
 N_CH = 6                # ax ay az gx gy gz
 MIN_SAMPLES = 15        # 이보다 짧은 입력(0.15초 미만)은 무시
+# 유령 눌림(버튼1 이 혼자 눌림) 방지: 마법봉이 실제로 움직였을 때만 글자로 인정
+MOTION_GYRO_PEAK = 80.0 # 각속도 크기 최댓값(도/초)이 이 이상이면 움직임 있음. 가만히 들고 있으면 10 이하
+MOTION_ACC_STD = 0.08   # 또는 가속도 크기의 표준편차(g)가 이 이상이면 움직임 있음
+COLLECT_MIN_SEC = 0.30  # 데이터 수집 때 이보다 짧게 누른 샘플은 저장하지 않음
+COLLECT_MAX_SEC = 5.0   # 이보다 길면 버튼이 눌린 채 잊힌 것으로 보고 버림
 GESTURE_ONNX = MODEL_DIR / "gesture_fp32.onnx"
 GESTURE_META = MODEL_DIR / "gesture_meta.json"
 # onnxruntime provider 우선순위. Jetson용 onnxruntime-gpu 가 있으면 TensorRT EP 사용
