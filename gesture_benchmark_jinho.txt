@@ -1,0 +1,6 @@
+평가 샘플 180개 (jinho), 사용 가능 provider: ['AzureExecutionProvider', 'CPUExecutionProvider']
+precision  provider                        acc  latency(ms)
+FP32       CPUExecutionProvider          0.972        0.129
+FP16       CPUExecutionProvider          0.972        0.127
+INT8       CPUExecutionProvider          0.967        0.182
+CPU-FP32   CPUExecutionProvider          0.972        0.137
