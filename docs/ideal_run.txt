@@ -39,7 +39,7 @@ Uno=/dev/ttyACM1  Nano=/dev/ttyACM0
   [버튼] B2 뗌                                         # 봉 끝 보라 (제출·판정 중)
 [상황] {"event": "submit", "target_word": "SON", "input_letters": ["S", "O", "T"], "letter_conf": [0.95, 0.95, 0.95], "is_correct": false, "attempt": 1, "streak": {"correct": 0, "wrong": 0}, "level": 1, "light": 245, "feedback": {"led_brightness": 255, "sound": "buzzer"}}
     [LCD0] Boy child
-    [LCD1] Redraw #3                                  # 오답: 봉 끝 빨강 2초, 책상 빨강 LED + 부저 + 마법봉 진동
+    [LCD1] Redraw #3                                  # 오답: 봉 끝 빨강 2초, 책상 빨강 LED + 마법봉 진동 (밝으면 부저도)
 [호출] request_redraw({"letter_index": 2, "reason": "wrong_letter"}) -> {'ok': True, 'waiting_letter_index': 2}
 [보고] 3번째 글자가 틀려 그 글자만 다시 그리게 했습니다.
 [시간] LLM 0 ms, 버튼2→피드백 1 ms, 0.0 tok/s, source=rules

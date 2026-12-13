@@ -17,7 +17,7 @@ class Executor:
 
     # ---- 공통 피드백 ----
     # 봉 끝 RGB: WAND 상태색 (밝기 = set_feedback 의 led_brightness, Uno 가 조도에 따라 한 번 더 자동 조절)
-    # 책상: 정답 = 초록 LED, 오답 = 빨강 LED + 부저 + 마법봉 진동 (진동은 오답일 때만)
+    # 책상: 정답 = 초록 LED, 오답 = 빨강 LED + 마법봉 진동 (+ 밝을 때만 부저. 어두우면 부저 끔)
     def success_fx(self):
         self.result_shown = True
         self.uno.send(f"WAND RIGHT {self.s.led_brightness}")
@@ -27,8 +27,14 @@ class Executor:
         self.result_shown = True
         self.uno.send(f"WAND WRONG {self.s.led_brightness}")
         self.uno.send("DESK WRONG")
-        self.uno.send("BUZ ERR")
+        if not self.is_dark():
+            self.uno.send("BUZ ERR")
         self.uno.send("VIB 2 200")
+
+    def is_dark(self):
+        """지금 조도 센서 값이 어두움 기준(config.DARK_LIGHT)보다 낮으면 True. 센서 없으면 밝음으로 봄."""
+        light = self.uno.light
+        return light is not None and light < config.DARK_LIGHT
 
     def redraw_fx(self):
         pass                                # 정답이지만 확신도 낮음: LCD 안내만 (진동은 오답 전용)

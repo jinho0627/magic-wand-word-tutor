@@ -59,7 +59,8 @@ class Agent:
             L, conf, ms = sim[0], sim[1], 0.0
         else:
             if len(seg) < config.MIN_SAMPLES:
-                self.uno.send("BUZ BEEP")
+                if not self.ex.is_dark():
+                    self.uno.send("BUZ BEEP")
                 return
             from gesture.motion import is_real_motion
             moved, gpk, _ = is_real_motion(seg)
