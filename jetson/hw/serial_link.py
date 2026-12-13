@@ -141,9 +141,9 @@ class UnoLink:
 
 
 class NanoLink:
-    """IMU 링버퍼 (최근 10초). slice(t0, t1) 로 구간 추출."""
+    """IMU 링버퍼 (최근 30초). slice(t0, t1) 로 구간 추출."""
 
-    def __init__(self, port, baud=115200, seconds=10, rate=100):
+    def __init__(self, port, baud=115200, seconds=30, rate=100):
         self.ser = open_port(port, baud)
         self.buf = collections.deque(maxlen=seconds * rate)
         self._lock = threading.Lock()
