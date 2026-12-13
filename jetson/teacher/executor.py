@@ -17,11 +17,12 @@ class Executor:
 
     # ---- 공통 피드백 ----
     # 봉 끝 RGB: WAND 상태색 (밝기 = set_feedback 의 led_brightness, Uno 가 조도에 따라 한 번 더 자동 조절)
-    # 책상: 정답 = 초록 LED, 오답 = 빨강 LED + 마법봉 진동 (+ 밝을 때만 부저. 어두우면 부저 끔)
+    # 책상: 정답 = 초록 LED + 진동 1번, 오답 = 빨강 LED + 진동 2번 (+ 밝을 때만 부저. 어두우면 부저 끔)
     def success_fx(self):
         self.result_shown = True
         self.uno.send(f"WAND RIGHT {self.s.led_brightness}")
         self.uno.send("DESK RIGHT")
+        self.uno.send("VIB 1 200")          # 정답: 짧게 1번 (오답은 2번)
 
     def error_fx(self):
         self.result_shown = True
@@ -37,7 +38,7 @@ class Executor:
         return light is not None and light < config.DARK_LIGHT
 
     def redraw_fx(self):
-        pass                                # 정답이지만 확신도 낮음: LCD 안내만 (진동은 오답 전용)
+        pass                                # 정답이지만 확신도 낮음: LCD 안내만
 
     def refresh_lcd(self, line1=None):
         """첫 줄 = 문제(뜻). 둘째 줄 = line1 안내 문구를 MSG_SEC 동안 보여 준 뒤 입력 칸(L1 TO_)으로 복귀.
