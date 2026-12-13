@@ -131,7 +131,9 @@ class Agent:
                 name, val, t = self.uno.events.get(timeout=0.1)
             except queue.Empty:
                 continue
-            print(f"  [버튼] {name} {'눌림' if val else '뗌'}")
+            start = self.b1_t if name == "B1" else self.b2_t
+            held = f" ({t - start:.2f}초)" if not val and start is not None else ""
+            print(f"  [버튼] {name} {'눌림' if val else '뗌'}{held}")   # 뗌 옆 = 누르고 있던 시간 (유령 눌림 진단용)
             if name == "B1" and val == 1:
                 self.b1_t = t
                 self.uno.send(f"WAND DRAW {self.s.led_brightness}")   # 글자 입력 중 색
