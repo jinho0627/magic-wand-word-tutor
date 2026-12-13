@@ -42,6 +42,7 @@ def main():
         return
 
     i, last_file, t_down, t_start = 0, None, None, None
+    t_last = -1e9      # 마지막으로 버튼1 을 뗀 시각
     def show():
         label = "SHAKE <->" if plan[i] == config.ERASE_GESTURE else plan[i]
         uno.send(f"LCD 0 Draw: {label}")
@@ -52,9 +53,12 @@ def main():
     while i < len(plan):
         name, val, t = uno.events.get()
         if name == "B1" and val == 1:
+            if t - t_last < config.B1_REFRACTORY_SEC:   # 방금 뗀 직후의 튐은 무시
+                continue
             t_down = t_start = t
             uno.send("WAND DRAW")
         elif name == "B1" and val == 0 and t_down is not None:
+            t_last = t
             time.sleep(0.05)   # 마지막 IMU 샘플 도착 대기
             seg = nano.slice(t_down, t)
             uno.send("WAND IDLE")

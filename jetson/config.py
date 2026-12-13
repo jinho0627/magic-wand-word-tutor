@@ -23,7 +23,8 @@ MIN_SAMPLES = 15        # 이보다 짧은 입력(0.15초 미만)은 무시
 # 유령 눌림(버튼1 이 혼자 눌림) 방지: 마법봉이 실제로 움직였을 때만 글자로 인정
 MOTION_GYRO_PEAK = 80.0 # 각속도 크기 최댓값(도/초)이 이 이상이면 움직임 있음. 가만히 들고 있으면 10 이하
 MOTION_ACC_STD = 0.08   # 또는 가속도 크기의 표준편차(g)가 이 이상이면 움직임 있음
-COLLECT_MIN_SEC = 0.30  # 데이터 수집 때 이보다 짧게 누른 샘플은 저장하지 않음
+COLLECT_MIN_SEC = 0.50  # 데이터 수집 때 이보다 짧게 누른 샘플은 저장하지 않음 (팀원 제안 0.30 → 0.50)
+B1_REFRACTORY_SEC = 0.5 # 수집 때 버튼1 을 뗀 뒤 이 시간 안에 다시 눌리면 튐으로 보고 무시
 COLLECT_MAX_SEC = 15.0  # 이보다 길면 버튼이 눌린 채 잊힌 것으로 보고 버림 (IMU 버퍼는 30초)
 GESTURE_ONNX = MODEL_DIR / "gesture_fp32.onnx"
 GESTURE_META = MODEL_DIR / "gesture_meta.json"
