@@ -237,7 +237,22 @@ python finetune/eval_fc.py --tag tuned
 | 튜닝 후 (+ LoRA 어댑터 f16) | 1.000 | 1.000 | 1561 ms | 25.9 |
 
 튜닝 후에는 모든 지표(함수 이름·인자·호출 불필요 판단·전체)가 1.0 이다. 응답이 느려진 건 LoRA 어댑터를 따로 얹어 계산하기 때문이다.
-실제 게임에서는 LLM 한 번 호출에 2667 ms, 버튼2 → 피드백까지 2726 ms 가 걸렸다.
+### 7.4 실제 게임 응답시간과 사용 정확도
+시연·시험 로그(`jetson/logs/session_*.jsonl`, 12월 12~13일 21개 세션)에서 LLM 이 판단한 33회 기준이다.
+
+| 항목 | 값 |
+|---|---|
+| 제스처 모델 추론 (게임 안, 전처리 포함) | 평균 2.41 ms (중앙값 1.08 ms, 119회) |
+| LLM 판단 응답 | 평균 2,977 ms (중앙값 3,152 ms, 1,184~4,783 ms) |
+| 버튼2 → 피드백 | 평균 3,043 ms (중앙값 3,236 ms, 1,220~4,866 ms) |
+| LLM 생성 속도 | 마법봉 사용 17.6 tok/s (30회) / 키보드 입력 25.4 tok/s (3회) |
+| 제출한 글자의 위치 일치율 | 81.6% (120/147, 일부러 틀린 시연 포함) |
+| 단어 정답률 (첫 시도) | 56% (14/25, 일부러 틀린 시연 포함) |
+| LLM 호출 검증 거부 | 0건 (33회 중) |
+| LLM 판단이 규칙 정답과 일치 | 100% (33/33) |
+| 규칙 대체(rules-fallback) | 17건 / 판정 50회 (모두 llama-server 를 켜지 않은 한 세션) |
+
+버튼2 → 피드백 시간의 약 98% 가 LLM 판단이며, 부르는 함수 수가 1·2·3개일 때 평균 1,872·3,306·4,181 ms 였다.
 
 ### 7.3 제스처 모델 정밀도별 지연시간 (FP32 / FP16 / INT8)
 ```bash
@@ -265,15 +280,44 @@ python -m gesture.benchmark     # 같은 검증셋으로 정밀도별 정확도�
 Jetson 의 onnxruntime 은 CPU 빌드라 게임에서는 CPU FP32 로 인식한다. 모델 파일과 원본 출력은 `jetson/models/` (`gesture_fp32.onnx`, `gesture_int8_qdq.onnx`, `gesture_meta.json`, `gesture_benchmark_jinho.txt`)에 있다.
 
 ## 8. 팀원 및 역할
+6조 젯슨핑. 기여도는 팀원 세 명이 합의한 값이다 (최종 보고서 13절, 2026-12-13 확인).
+
 | 이름 | 역할 | 기여도(%) |
 |---|---|---|
 | 유진호 (jinho0627, 팀장) | Jetson 코드 실행·통합, 제스처 1D-CNN 학습과 ONNX·INT8·TensorRT 최적화, Colab LoRA 파인튜닝과 Jetson 배포·평가, 제스처 데이터 180개 수집, 시연 | 33 |
 | 이승헌 (moong119) | 책상 Uno·마법봉 회로 배선과 하드웨어 디버깅(버튼 잡음 등), 제스처 데이터 180개 수집, 시연 | 33 |
-| 이윤채 (edbsco0416) | 최종 보고서·발표자료 작성, 회로 배선, 제스처 데이터 180개 수집, 시연 | 33 |
-| Claude (AI 도구) | 코드·문서 작성 보조 | 1 |
+| 이윤채 (edbsco0416) | 최종 보고서·발표자료 작성, 마법봉 회로 배선 제작, 제스처 데이터 180개 수집, 시연 | 33 |
+| AI 도구 (Claude, ChatGPT) | 코드·문서 초안과 디버깅 보조 | 1 |
 | 합계 | | 100 |
 
-## 부록: 팀이 정하면 바꿀 곳
+## 부록 A. 부품 구매 내역
+수업에서 디바이스마트로 일괄 구매 (2026-11-26 신청, 부가세 포함). 한도 20,000원.
+
+| 부품 | 수량 | 금액(원) | 쓰임 |
+|---|---|---|---|
+| 진동모터 모듈 ELB060416 (YwRobot) | 1 | 3,300 | 어두울 때 오답 알림, 다시 그리기 알림 |
+| 1602 I2C 캐릭터 LCD (SMG) | 1 | 3,850 | 문제, 입력 칸, 안내 문구 |
+| TEMT6000 조도센서 모듈 SEN060103 (YwRobot) | 1 | 3,300 | 주변 밝기 측정 |
+| RGB LED 모듈 SZH-EK058 (SMG) | 1 | 770 | 봉 끝 상태색 |
+| 부저 GEC05S (GEC) | 2 | 1,584 | 오답 소리 |
+| 택트 스위치 모듈 ONE002 (SMG-A) | 1 | 1,760 | 버튼 1 |
+| 버튼 스위치 모듈 ELB060671 (YwRobot) | 1 | 1,980 | 버튼 2 |
+| 합계 | 8 | 16,544 | |
+
+Jetson Orin Nano, Arduino Uno R3, Nano 33 BLE Rev2, 브레드보드, 점퍼선, LED, 저항, NPN 트랜지스터, 택트 스위치, USB 케이블은 수업 키트와 학교 장비를 썼다.
+
+## 부록 B. 참고문헌
+1. 지능형 IoT 통신시스템 강의 자료와 실습 워크북, 기말 프로젝트 안내서 (한성대학교, 2026-2)
+2. Qwen3-1.7B 모델 카드: https://huggingface.co/Qwen/Qwen3-1.7B , https://huggingface.co/Qwen/Qwen3-1.7B-GGUF (접속일: 2026-12-13)
+3. llama.cpp (llama-server, convert_hf_to_gguf.py, convert_lora_to_gguf.py): https://github.com/ggml-org/llama.cpp (접속일: 2026-12-13)
+4. E. J. Hu et al., "LoRA: Low-Rank Adaptation of Large Language Models," arXiv:2106.09685, 2021. https://arxiv.org/abs/2106.09685
+5. Hugging Face PEFT, Transformers 문서: https://huggingface.co/docs/peft , https://huggingface.co/docs/transformers (접속일: 2026-12-14)
+6. ONNX Runtime 정적 양자화(QDQ), TensorRT Execution Provider: https://onnxruntime.ai/docs/performance/model-optimizations/quantization.html , https://onnxruntime.ai/docs/execution-providers/TensorRT-ExecutionProvider.html (접속일: 2026-12-14)
+7. NVIDIA TensorRT 문서 (trtexec): https://docs.nvidia.com/deeplearning/tensorrt/ (접속일: 2026-12-14)
+8. LiquidCrystal I2C: https://github.com/johnrickman/LiquidCrystal_I2C , Arduino_BMI270_BMM150: https://github.com/arduino-libraries/Arduino_BMI270_BMM150 (접속일: 2026-12-14)
+9. Arduino Nano 33 BLE Rev2 문서: https://docs.arduino.cc/hardware/nano-33-ble-rev2/ (접속일: 2026-12-14)
+
+## 부록 C. 팀이 정하면 바꿀 곳
 | 결정 | 수정 위치 |
 |---|---|
 | 글자 6~8개 | `jetson/config.py` `LETTERS` (바꾸면 제스처 데이터 재수집), 단어는 `game/words.py` |
